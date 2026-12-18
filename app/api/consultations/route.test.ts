@@ -9,10 +9,17 @@ import {
   MAX_CONSULTATIONS_PAGE_SIZE,
   PAST_SCHEDULE_MESSAGE,
 } from "@/lib/consultations/validation";
+import {
+  minNoticeMessage,
+  NONEXISTENT_LOCAL_TIME_MESSAGE,
+  OVERLAP_MESSAGE,
+} from "@/lib/scheduling/policy";
 import { createFakeConsultationsDb } from "@/tests/helpers/fake-consultations-db";
 import {
   CONSULTATION_ID,
   FUTURE_ISO,
+  FUTURE_LOCAL_START,
+  FUTURE_TIME_ZONE,
   makeAuthResult,
   makeConsultation,
   makeUser,
@@ -64,7 +71,8 @@ function validBody(overrides: Record<string, unknown> = {}) {
     firstName: "Mia",
     lastName: "Chen",
     reason: "Maths Methods 1/2 — calculus and SAC preparation.",
-    scheduledAt: FUTURE_ISO,
+    localStart: FUTURE_LOCAL_START,
+    timeZone: FUTURE_TIME_ZONE,
     ...overrides,
   };
 }
@@ -383,7 +391,7 @@ describe("POST /api/consultations", () => {
       error: {
         code: "bad_request",
         message:
-          "Send a JSON body with firstName, lastName, reason and scheduledAt.",
+          "Send a JSON body with firstName, lastName, reason, localStart and timeZone.",
       },
     });
     expect(db.calls).toHaveLength(0);
@@ -473,9 +481,10 @@ describe("POST /api/consultations", () => {
 
     await POST(postRequest(validBody()));
 
-    expect(db.rpcCalls).toEqual([
-      { fn: "consume_rate_limit", args: { p_action: "consultation_create" } },
-    ]);
+    expect(db.rpcCalls[0]).toEqual({
+      fn: "consume_rate_limit",
+      args: { p_action: "consultation_create" },
+    });
   });
 
   it("returns 429 rate_limited with Retry-After and never inserts when the quota is exhausted", async () => {
@@ -545,7 +554,8 @@ describe("POST /api/consultations", () => {
         firstName: ["Enter a first name."],
         lastName: ["Enter a last name."],
         reason: ["Enter a reason for the consultation."],
-        scheduledAt: ["Choose a valid date and time."],
+        localStart: ["Choose a valid date and time."],
+        timeZone: ["Choose a valid time zone."],
       },
     });
     expect(db.calls).toHaveLength(0);
@@ -590,19 +600,48 @@ describe("POST /api/consultations", () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it("rejects a datetime without an explicit timezone offset", async () => {
+  it("rejects a localStart that already carries an offset and invalid time zones", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const withOffset = await POST(
+      postRequest(validBody({ localStart: "2030-06-15T09:30:00.000Z" })),
+    );
+    const withOffsetBody = await readBody<ErrorBody>(withOffset);
+    expect(withOffset.status).toBe(422);
+    expect(withOffsetBody.error.fieldErrors?.localStart).toEqual([
+      "Choose a valid date and time.",
+    ]);
+
+    const badZone = await POST(
+      postRequest(validBody({ timeZone: "Not/AZone" })),
+    );
+    const badZoneBody = await readBody<ErrorBody>(badZone);
+    expect(badZone.status).toBe(422);
+    expect(badZoneBody.error.fieldErrors?.timeZone).toEqual([
+      "Choose a valid time zone.",
+    ]);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a nonexistent daylight-saving local time with a specific message", async () => {
     const db = createFakeConsultationsDb();
     authenticate(db);
 
     const response = await POST(
-      postRequest(validBody({ scheduledAt: "2030-06-15T20:30" })),
+      postRequest(
+        validBody({
+          localStart: "2030-10-06T02:30",
+          timeZone: "Australia/Melbourne",
+        }),
+      ),
     );
     const body = await readBody<ErrorBody>(response);
 
     expect(response.status).toBe(422);
-    expect(body.error.fieldErrors?.scheduledAt).toEqual([
-      "Choose a valid date and time.",
-    ]);
+    expect(body.error.fieldErrors?.localStart?.[0]).toBe(
+      NONEXISTENT_LOCAL_TIME_MESSAGE,
+    );
     expect(db.calls).toHaveLength(0);
   });
 
@@ -613,7 +652,7 @@ describe("POST /api/consultations", () => {
 
     const exactNow = await POST(postRequest(validBody()));
     const past = await POST(
-      postRequest(validBody({ scheduledAt: "2030-06-15T10:29:59.999Z" })),
+      postRequest(validBody({ localStart: "2030-06-15T09:29" })),
     );
 
     expect(exactNow.status).toBe(422);
@@ -628,16 +667,26 @@ describe("POST /api/consultations", () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it("accepts a timestamp one millisecond in the future", async () => {
+  it("enforces minimum notice and accepts the exact notice boundary", async () => {
     vi.setSystemTime(new Date(FUTURE_ISO));
     const db = createFakeConsultationsDb();
     authenticate(db);
 
-    const response = await POST(
-      postRequest(validBody({ scheduledAt: "2030-06-15T10:30:00.001Z" })),
+    const tooSoon = await POST(
+      postRequest(validBody({ localStart: "2030-06-15T10:29" })),
     );
+    expect(tooSoon.status).toBe(422);
+    expect((await readBody<ErrorBody>(tooSoon)).error).toEqual({
+      code: "validation_error",
+      message: minNoticeMessage(60),
+      fieldErrors: { scheduledAt: [minNoticeMessage(60)] },
+    });
+    expect(db.calls).toHaveLength(0);
 
-    expect(response.status).toBe(201);
+    const atBoundary = await POST(
+      postRequest(validBody({ localStart: "2030-06-15T10:30" })),
+    );
+    expect(atBoundary.status).toBe(201);
     expect(db.calls).toHaveLength(1);
   });
 
@@ -650,7 +699,8 @@ describe("POST /api/consultations", () => {
         firstName: "  Mia  ",
         lastName: "  Chen  ",
         reason: "  Maths Methods 1/2 — calculus.  ",
-        scheduledAt: "2030-06-15T20:30:00+10:00",
+        localStart: "2030-06-15T09:30",
+        timeZone: "Australia/Melbourne",
       }),
     );
     const body = await readBody<SuccessBody<Consultation>>(response);
@@ -664,7 +714,9 @@ describe("POST /api/consultations", () => {
       first_name: "Mia",
       last_name: "Chen",
       reason: "Maths Methods 1/2 — calculus.",
-      scheduled_at: "2030-06-15T10:30:00.000Z",
+      scheduled_at: "2030-06-14T23:30:00.000Z",
+      time_zone: "Australia/Melbourne",
+      duration_minutes: 60,
       status: "scheduled",
     });
 
@@ -678,15 +730,19 @@ describe("POST /api/consultations", () => {
         first_name: "Mia",
         last_name: "Chen",
         reason: "Maths Methods 1/2 — calculus.",
-        scheduled_at: "2030-06-15T10:30:00.000Z",
+        scheduled_at: "2030-06-14T23:30:00.000Z",
+        time_zone: "Australia/Melbourne",
+        duration_minutes: 60,
       },
     });
     expect(Object.keys(db.calls[0].payload ?? {}).sort()).toEqual([
+      "duration_minutes",
       "first_name",
       "last_name",
       "reason",
       "scheduled_at",
       "student_id",
+      "time_zone",
     ]);
   });
 
@@ -742,6 +798,63 @@ describe("POST /api/consultations", () => {
         fieldErrors: { scheduledAt: [PAST_SCHEDULE_MESSAGE] },
       },
     });
+  });
+
+  it("maps the database overlap exclusion violation to a 409 conflict field error", async () => {
+    const db = createFakeConsultationsDb();
+    db.errors.insert = {
+      code: "23P01",
+      message: "You already have a consultation at that time.",
+    };
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(409);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "conflict",
+        message: OVERLAP_MESSAGE,
+        fieldErrors: { scheduledAt: [OVERLAP_MESSAGE] },
+      },
+    });
+  });
+
+  it("replays an idempotent create without inserting a second booking", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+    const headers = { "Idempotency-Key": "booking-attempt-123" };
+
+    const first = await POST(postRequest(validBody(), undefined, headers));
+    const second = await POST(postRequest(validBody(), undefined, headers));
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    const firstBody = await readBody<SuccessBody<Consultation>>(first);
+    const secondBody = await readBody<SuccessBody<Consultation>>(second);
+    expect(secondBody.data.id).toBe(firstBody.data.id);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rpcCalls.map((call) => call.fn)).toEqual([
+      "consume_rate_limit",
+      "get_scheduling_settings",
+      "get_idempotent_booking",
+      "remember_booking_idempotency_key",
+      "consume_rate_limit",
+      "get_scheduling_settings",
+      "get_idempotent_booking",
+    ]);
+  });
+
+  it("rejects an overlong Idempotency-Key with 400 before reading the body", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { "Idempotency-Key": "x".repeat(201) }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(db.calls).toHaveLength(0);
   });
 
   it("returns a generic 500 when the insert fails unexpectedly", async () => {

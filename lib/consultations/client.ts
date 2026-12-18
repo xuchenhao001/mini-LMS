@@ -9,7 +9,7 @@ import type {
   UpdateConsultationInput,
 } from "@/lib/consultations/validation";
 
-type ApiResult<T> =
+export type ApiResult<T> =
   | { ok: true; data: T }
   | {
       ok: false;
@@ -17,6 +17,17 @@ type ApiResult<T> =
       code?: ApiErrorCode;
       fieldErrors?: Record<string, string[]>;
     };
+
+/** Picks the schedule-related field error from an API result, if any. */
+export function scheduleFieldError(
+  result: Extract<ApiResult<unknown>, { ok: false }>,
+): string | undefined {
+  return (
+    result.fieldErrors?.scheduledAt?.[0] ??
+    result.fieldErrors?.localStart?.[0] ??
+    result.fieldErrors?.timeZone?.[0]
+  );
+}
 
 const UNEXPECTED_RESPONSE_MESSAGE =
   "The server returned an unexpected response.";
@@ -79,10 +90,16 @@ async function request<T>(
 /** POST /api/consultations */
 export function createConsultationRequest(
   input: CreateConsultationInput,
+  options: { idempotencyKey?: string } = {},
 ): Promise<ApiResult<Consultation>> {
   return request<Consultation>("/api/consultations", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.idempotencyKey
+        ? { "Idempotency-Key": options.idempotencyKey }
+        : {}),
+    },
     body: JSON.stringify(input),
   });
 }

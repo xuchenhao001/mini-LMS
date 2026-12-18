@@ -15,13 +15,19 @@ import {
   STUDENT_ID,
 } from "@/tests/helpers/fixtures";
 import { PAST_SCHEDULE_MESSAGE } from "@/lib/consultations/validation";
+import {
+  minNoticeMessage,
+  NONEXISTENT_LOCAL_TIME_MESSAGE,
+  OVERLAP_MESSAGE,
+} from "@/lib/scheduling/policy";
+import { FUTURE_TIME_ZONE } from "@/tests/helpers/fixtures";
 
 vi.mock("@/lib/api/session", () => ({
   requireApiContext: vi.fn(),
 }));
 
 const mockedRequireApiContext = vi.mocked(requireApiContext);
-const NOW_ISO = "2030-06-15T10:00:00.000Z";
+const NOW_ISO = "2030-06-15T00:00:00.000Z";
 
 function authenticate(
   db: ReturnType<typeof createFakeConsultationsDb>,
@@ -113,7 +119,7 @@ describe("PATCH /api/consultations/:id — request validation", () => {
     expect(response.status).toBe(400);
     expect((await readBody<ErrorBody>(response)).error).toEqual({
       code: "bad_request",
-      message: "Send a JSON body with either scheduledAt or status.",
+      message: "Send a JSON body with either localStart and timeZone, or status.",
     });
     expect(db.calls).toHaveLength(0);
   });
@@ -219,13 +225,23 @@ describe("PATCH /api/consultations/:id — request validation", () => {
   it.each([
     ["an empty object", {}],
     [
-      "both scheduledAt and status",
-      { scheduledAt: "2030-06-16T10:00:00.000Z", status: "completed" },
+      "both localStart/timeZone and status",
+      {
+        localStart: "2030-06-16T09:30",
+        timeZone: "Australia/Melbourne",
+        status: "completed",
+      },
     ],
     ["an unknown status", { status: "archived" }],
     ["an explicit null", { status: null }],
     ["extra fields", { status: "completed", student_id: OTHER_STUDENT_ID }],
-    ["a schedule without a timezone", { scheduledAt: "2030-06-16T10:00" }],
+    ["only localStart", { localStart: "2030-06-16T09:30" }],
+    ["only timeZone", { timeZone: "Australia/Melbourne" }],
+    ["legacy scheduledAt", { scheduledAt: "2030-06-16T10:00:00.000Z" }],
+    [
+      "an invalid time zone",
+      { localStart: "2030-06-16T09:30", timeZone: "Not/AZone" },
+    ],
   ])("rejects %s with 422 and does not query", async (_label, body) => {
     const db = createFakeConsultationsDb();
     authenticate(db);
@@ -237,34 +253,58 @@ describe("PATCH /api/consultations/:id — request validation", () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it("explains that exactly one of scheduledAt or status is required", async () => {
+  it("explains that exactly one of localStart/timeZone or status is required", async () => {
     const db = createFakeConsultationsDb();
     authenticate(db);
 
     const empty = await readBody<ErrorBody>(await invokePatch({}));
     const both = await readBody<ErrorBody>(
       await invokePatch({
-        scheduledAt: "2030-06-16T10:00:00.000Z",
+        localStart: "2030-06-16T09:30",
+        timeZone: FUTURE_TIME_ZONE,
         status: "completed",
       }),
     );
 
-    expect(empty.error.fieldErrors?.scheduledAt).toEqual([
-      "Send either scheduledAt or status.",
+    expect(empty.error.fieldErrors?.localStart).toEqual([
+      "Send either localStart and timeZone, or status.",
     ]);
-    expect(both.error.fieldErrors?.scheduledAt).toEqual([
-      "Send either scheduledAt or status.",
+    expect(both.error.fieldErrors?.localStart).toEqual([
+      "Send either localStart and timeZone, or status.",
     ]);
   });
 
-  it.each([
-    ["in the past", "2030-06-15T09:59:59.999Z"],
-    ["exactly now", NOW_ISO],
-  ])("rejects a reschedule %s with 422 before querying", async (_label, scheduledAt) => {
+  it("rejects a nonexistent daylight-saving local time before querying", async () => {
     const db = createFakeConsultationsDb();
     authenticate(db);
 
-    const response = await invokePatch({ scheduledAt });
+    const response = await invokePatch({
+      localStart: "2030-10-06T02:30",
+      timeZone: FUTURE_TIME_ZONE,
+    });
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: NONEXISTENT_LOCAL_TIME_MESSAGE,
+        fieldErrors: { localStart: [NONEXISTENT_LOCAL_TIME_MESSAGE] },
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["in the past", "2030-06-15T09:59"],
+    ["exactly now", "2030-06-15T10:00"],
+  ])("rejects a reschedule %s with 422 before querying", async (_label, localStart) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch({
+      localStart,
+      timeZone: FUTURE_TIME_ZONE,
+    });
     const body = await readBody<ErrorBody>(response);
 
     expect(response.status).toBe(422);
@@ -278,12 +318,25 @@ describe("PATCH /api/consultations/:id — request validation", () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it("accepts a reschedule one millisecond in the future", async () => {
+  it("enforces minimum notice on reschedule and accepts the exact boundary", async () => {
     const db = createFakeConsultationsDb([makeConsultation()]);
     authenticate(db);
 
+    const tooSoon = await invokePatch({
+      localStart: "2030-06-15T10:59",
+      timeZone: FUTURE_TIME_ZONE,
+    });
+    expect(tooSoon.status).toBe(422);
+    expect((await readBody<ErrorBody>(tooSoon)).error).toEqual({
+      code: "validation_error",
+      message: minNoticeMessage(60),
+      fieldErrors: { scheduledAt: [minNoticeMessage(60)] },
+    });
+    expect(db.calls).toHaveLength(0);
+
     const response = await invokePatch({
-      scheduledAt: "2030-06-15T10:00:00.001Z",
+      localStart: "2030-06-15T11:00",
+      timeZone: FUTURE_TIME_ZONE,
     });
 
     expect(response.status).toBe(200);
@@ -326,7 +379,7 @@ describe("PATCH /api/consultations/:id — lookup and authorization", () => {
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0]).toMatchObject({
       operation: "select",
-      selectColumns: "id, student_id, status",
+      selectColumns: "id, student_id, status, duration_minutes",
       cardinality: "maybeSingle",
       filters: [{ column: "id", op: "eq", value: CONSULTATION_ID }],
     });
@@ -374,7 +427,7 @@ describe("PATCH /api/consultations/:id — lookup and authorization", () => {
     for (const body of [
       { status: "scheduled" },
       { status: "completed" },
-      { scheduledAt: "2030-07-01T10:00:00.000Z" },
+      { localStart: "2030-07-01T09:30", timeZone: FUTURE_TIME_ZONE },
     ]) {
       const response = await invokePatch(body);
       expect(response.status).toBe(409);
@@ -452,7 +505,7 @@ describe("PATCH /api/consultations/:id — updates", () => {
     expect(afterCancel.status).toBe(409);
   });
 
-  it("reschedules a completed consultation, normalises the offset to UTC, and reopens it as scheduled", async () => {
+  it("reschedules a completed consultation in the booking timezone and reopens it as scheduled", async () => {
     const db = createFakeConsultationsDb([
       makeConsultation({
         status: "completed",
@@ -462,17 +515,19 @@ describe("PATCH /api/consultations/:id — updates", () => {
     authenticate(db);
 
     const response = await invokePatch({
-      scheduledAt: "2030-06-20T20:30:00+10:00",
+      localStart: "2030-06-20T09:30",
+      timeZone: FUTURE_TIME_ZONE,
     });
     const body = await readBody<SuccessBody<Consultation>>(response);
 
     expect(response.status).toBe(200);
     expect(body.data.status).toBe("scheduled");
-    expect(body.data.scheduled_at).toBe("2030-06-20T10:30:00.000Z");
+    expect(body.data.scheduled_at).toBe("2030-06-19T23:30:00.000Z");
 
     const updateCall = db.calls.find((call) => call.operation === "update");
     expect(updateCall?.payload).toEqual({
-      scheduled_at: "2030-06-20T10:30:00.000Z",
+      scheduled_at: "2030-06-19T23:30:00.000Z",
+      time_zone: "Australia/Melbourne",
       status: "scheduled",
     });
     expect(updateCall?.filters).toEqual([
@@ -530,7 +585,8 @@ describe("PATCH /api/consultations/:id — updates", () => {
     authenticate(db);
 
     const response = await invokePatch({
-      scheduledAt: "2030-06-20T10:00:00.000Z",
+      localStart: "2030-06-20T09:30",
+      timeZone: FUTURE_TIME_ZONE,
     });
 
     expect(response.status).toBe(422);
@@ -539,6 +595,29 @@ describe("PATCH /api/consultations/:id — updates", () => {
         code: "validation_error",
         message: PAST_SCHEDULE_MESSAGE,
         fieldErrors: { scheduledAt: [PAST_SCHEDULE_MESSAGE] },
+      },
+    });
+  });
+
+  it("maps the database overlap exclusion violation to a 409 conflict field error", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.errors.update = {
+      code: "23P01",
+      message: "You already have a consultation at that time.",
+    };
+    authenticate(db);
+
+    const response = await invokePatch({
+      localStart: "2030-06-20T09:30",
+      timeZone: FUTURE_TIME_ZONE,
+    });
+
+    expect(response.status).toBe(409);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "conflict",
+        message: OVERLAP_MESSAGE,
+        fieldErrors: { scheduledAt: [OVERLAP_MESSAGE] },
       },
     });
   });

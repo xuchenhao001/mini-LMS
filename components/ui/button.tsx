@@ -9,11 +9,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-[#d2f43a] aria-expanded:bg-[#d2f43a]",
+          "bg-primary text-primary-foreground hover:bg-brand-lime-hover aria-expanded:bg-brand-lime-hover",
         outline:
           "border-brand-navy/20 bg-transparent text-brand-navy hover:border-brand-navy/35 hover:bg-brand-navy/5 aria-expanded:bg-brand-navy/5",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[#dfe8ff] aria-expanded:bg-[#dfe8ff]",
+          "bg-secondary text-secondary-foreground hover:bg-brand-secondary-hover aria-expanded:bg-brand-secondary-hover",
         ghost:
           "text-brand-navy hover:bg-brand-navy/6 aria-expanded:bg-brand-navy/6",
         destructive:
@@ -57,4 +57,4 @@ function Button({
   )
 }
 
-export { Button }
+export { Button, buttonVariants }

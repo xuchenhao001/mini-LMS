@@ -56,7 +56,22 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
     update?: FakeDbError;
   } = {};
   const rpcOutcomes: Record<string, RpcOutcome> = {};
+  const idempotencyKeys = new Map<string, string>();
   let forceEmptyUpdate = false;
+
+  const settingsRow = {
+    id: true,
+    time_zone: "Australia/Melbourne",
+    open_time: "08:00:00",
+    close_time: "20:00:00",
+    open_weekdays: [1, 2, 3, 4, 5, 6],
+    min_notice_minutes: 60,
+    max_horizon_days: 180,
+    default_duration_minutes: 60,
+    min_duration_minutes: 30,
+    max_duration_minutes: 120,
+    slot_step_minutes: 15,
+  };
 
   class Query {
     private operation: "select" | "insert" | "update" | null = null;
@@ -238,6 +253,10 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
           last_name: payload.last_name as string,
           reason: payload.reason as string,
           scheduled_at: payload.scheduled_at as string,
+          time_zone:
+            (payload.time_zone as string | undefined) ?? "Australia/Melbourne",
+          duration_minutes:
+            (payload.duration_minutes as number | undefined) ?? 60,
           status: (payload.status as ConsultationStatus | undefined) ?? "scheduled",
           created_at: (payload.created_at as string | undefined) ?? timestamp,
           updated_at: (payload.updated_at as string | undefined) ?? timestamp,
@@ -291,6 +310,23 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
       const outcome = rpcOutcomes[fn];
       if (outcome) return outcome;
       if (fn === "consume_rate_limit") return { data: true, error: null };
+      if (fn === "get_scheduling_settings") {
+        return { data: settingsRow, error: null };
+      }
+      if (fn === "get_idempotent_booking") {
+        const key = String(args.p_key ?? "");
+        const consultationId = idempotencyKeys.get(key);
+        const row = consultationId
+          ? rows.find((candidate) => candidate.id === consultationId)
+          : undefined;
+        return { data: row ? [clone(row)] : [], error: null };
+      }
+      if (fn === "remember_booking_idempotency_key") {
+        const key = String(args.p_key ?? "");
+        const consultationId = String(args.p_consultation_id ?? "");
+        if (!idempotencyKeys.has(key)) idempotencyKeys.set(key, consultationId);
+        return { data: true, error: null };
+      }
       return {
         data: null,
         error: { message: `Unexpected RPC in fake Supabase client: ${fn}` },

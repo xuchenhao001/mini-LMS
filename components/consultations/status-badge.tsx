@@ -17,7 +17,7 @@ const STATUS_STYLES: Record<
     icon: CircleCheck,
   },
   cancelled: {
-    className: "bg-brand-sand text-[#7a4a43] ring-[#d8bdb6]/60",
+    className: "bg-brand-sand text-status-cancelled ring-status-cancelled-ring/60",
     icon: Ban,
   },
 };

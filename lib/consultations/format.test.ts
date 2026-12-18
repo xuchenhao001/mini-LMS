@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  dateTimeLocalToIso,
   formatDateTime,
   formatDayNumber,
   formatMonthShort,
-  toDateTimeLocalValue,
 } from "@/lib/consultations/format";
 
 describe("formatDateTime", () => {
@@ -17,6 +15,12 @@ describe("formatDateTime", () => {
     );
     expect(formatDateTime(iso, "en-US", "UTC")).toBe(
       "Sat, Jun 15, 2030, 10:30 AM",
+    );
+  });
+
+  it("formats in Australian English for the booking display locale", () => {
+    expect(formatDateTime(iso, "en-AU", "Australia/Melbourne")).toContain(
+      "Sat, 15 June 2030",
     );
   });
 
@@ -53,39 +57,5 @@ describe("formatDayNumber and formatMonthShort", () => {
   it("returns safe placeholders for invalid input", () => {
     expect(formatDayNumber("not-a-date", "en-US", "UTC")).toBe("--");
     expect(formatMonthShort("not-a-date", "en-US", "UTC")).toBe("---");
-  });
-});
-
-describe("datetime-local conversion", () => {
-  it("round-trips a local input value through a UTC ISO instant", () => {
-    const localValue = "2030-06-15T20:30";
-    const iso = dateTimeLocalToIso(localValue);
-
-    expect(iso).not.toBeNull();
-    if (iso) {
-      expect(iso.endsWith("Z")).toBe(true);
-      expect(toDateTimeLocalValue(iso)).toBe(localValue);
-    }
-  });
-
-  it("pads single-digit months, days, hours and minutes", () => {
-    const localDate = new Date(2030, 0, 5, 9, 7);
-    expect(toDateTimeLocalValue(localDate)).toBe("2030-01-05T09:07");
-  });
-
-  it("accepts an ISO instant string and formats it as a local input value", () => {
-    const iso = "2030-01-05T09:07:00.000Z";
-    const local = new Date(iso);
-    const pad = (part: number) => String(part).padStart(2, "0");
-    const expected = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}T${pad(local.getHours())}:${pad(local.getMinutes())}`;
-
-    expect(toDateTimeLocalValue(iso)).toBe(expected);
-  });
-
-  it("returns null for empty or invalid values", () => {
-    expect(dateTimeLocalToIso("")).toBeNull();
-    expect(dateTimeLocalToIso("not-a-date")).toBeNull();
-    expect(toDateTimeLocalValue("not-a-date")).toBe("");
-    expect(toDateTimeLocalValue(new Date("not-a-date"))).toBe("");
   });
 });

@@ -6,8 +6,11 @@ import { AlertCircle, Loader2, LogIn } from "lucide-react";
 
 import { signInAction, type AuthFormState } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
+import {
+  FormField,
+  fieldControlClass,
+} from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 const initialState: AuthFormState = {};
 
@@ -46,64 +49,36 @@ export function LoginForm({ initialError }: { initialError?: string }) {
       ) : null}
 
       <form action={formAction} className="space-y-5" noValidate>
-        <div className="space-y-2">
-          <Label
-            htmlFor="login-email"
-            className="text-sm font-semibold text-brand-navy"
-          >
-            Email address
-          </Label>
-          <Input
-            id="login-email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={Boolean(emailError)}
-            aria-describedby={emailError ? "login-email-error" : undefined}
-            className="h-12 rounded-xl border-brand-navy/15 bg-brand-cream/40 px-3.5 text-base placeholder:text-brand-muted/55 focus-visible:border-brand-blue focus-visible:bg-white"
-          />
-          {emailError ? (
-            <p
-              id="login-email-error"
-              className="text-sm font-medium text-destructive"
-            >
-              {emailError}
-            </p>
-          ) : null}
-        </div>
+        <FormField id="login-email" label="Email address" error={emailError}>
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={fieldControlClass}
+            />
+          )}
+        </FormField>
 
-        <div className="space-y-2">
-          <Label
-            htmlFor="login-password"
-            className="text-sm font-semibold text-brand-navy"
-          >
-            Password
-          </Label>
-          <Input
-            id="login-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Your password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={Boolean(passwordError)}
-            aria-describedby={passwordError ? "login-password-error" : undefined}
-            className="h-12 rounded-xl border-brand-navy/15 bg-brand-cream/40 px-3.5 text-base placeholder:text-brand-muted/55 focus-visible:border-brand-blue focus-visible:bg-white"
-          />
-          {passwordError ? (
-            <p
-              id="login-password-error"
-              className="text-sm font-medium text-destructive"
-            >
-              {passwordError}
-            </p>
-          ) : null}
-        </div>
+        <FormField id="login-password" label="Password" error={passwordError}>
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Your password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={fieldControlClass}
+            />
+          )}
+        </FormField>
 
         <Button
           type="submit"

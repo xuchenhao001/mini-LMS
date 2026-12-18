@@ -4,6 +4,8 @@ import { ArrowLeft, CalendarCheck2, CalendarClock, ListChecks } from "lucide-rea
 
 import { BookingForm } from "@/components/consultations/booking-form";
 import { requireProfile } from "@/lib/auth/session";
+import { getSchedulingPolicy } from "@/lib/scheduling/server";
+import { formatTimeLabel, formatWeekdayList } from "@/lib/scheduling/slots";
 
 export const metadata: Metadata = {
   title: "Book a consultation",
@@ -30,6 +32,7 @@ const NEXT_STEPS = [
 
 export default async function NewConsultationPage() {
   const { supabase, user } = await requireProfile();
+  const policy = await getSchedulingPolicy(supabase, "consultations/new");
 
   // Prefill the name from the student's most recent booking. Filtering by
   // student_id matters because an admin can read every row under RLS.
@@ -86,6 +89,7 @@ export default async function NewConsultationPage() {
           <BookingForm
             defaultFirstName={previous?.first_name ?? ""}
             defaultLastName={previous?.last_name ?? ""}
+            policy={policy}
           />
         </section>
 
@@ -122,8 +126,7 @@ export default async function NewConsultationPage() {
           </ol>
 
           <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 text-xs leading-relaxed text-brand-cream/75">
-            Times are shown in your local time zone. Bookings must be in the
-            future.
+            Times are shown in {policy.timeZone} ({formatWeekdayList(policy.openWeekdays)}, {formatTimeLabel(policy.openTime)}–{formatTimeLabel(policy.closeTime)}). Bookings must start in the future, at least {policy.minNoticeMinutes} minutes ahead and within {policy.maxHorizonDays} days.
           </div>
         </aside>
       </div>

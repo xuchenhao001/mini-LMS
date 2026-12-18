@@ -10,11 +10,19 @@ import {
 import { requireApiContext } from "@/lib/api/session";
 import {
   createConsultationSchema,
-  isFutureInstant,
-  isFutureScheduleViolation,
   listConsultationsQuerySchema,
-  PAST_SCHEDULE_MESSAGE,
 } from "@/lib/consultations/validation";
+import {
+  durationForPolicy,
+  INVALID_LOCAL_TIME_MESSAGE,
+  mapScheduleDatabaseError,
+  NONEXISTENT_LOCAL_TIME_MESSAGE,
+  validateBookingSchedule,
+} from "@/lib/scheduling/policy";
+import { getSchedulingPolicy } from "@/lib/scheduling/server";
+import { localStartToInstant } from "@/lib/scheduling/zoned";
+
+const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 
 /**
  * GET /api/consultations?limit=&offset=
@@ -107,6 +115,11 @@ export async function GET(request: Request) {
  * POST /api/consultations
  * Books a consultation for the authenticated user. The owner is derived from
  * the verified session; any client-supplied student id is never read.
+ *
+ * Body: firstName, lastName, reason, localStart ("YYYY-MM-DDTHH:mm") and
+ * timeZone (IANA). The server resolves localStart in timeZone to a UTC instant,
+ * applies the scheduling policy and persists the instant plus timezone and
+ * duration. Send an optional `Idempotency-Key` header to make retries safe.
  */
 export async function POST(request: Request) {
   const auth = await requireApiContext();
@@ -122,11 +135,20 @@ export async function POST(request: Request) {
   );
   if (limited) return limited;
 
+  const rawIdempotencyKey = request.headers.get("idempotency-key")?.trim();
+  if (rawIdempotencyKey && rawIdempotencyKey.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
+    return jsonError(
+      "bad_request",
+      `Idempotency-Key must be ${MAX_IDEMPOTENCY_KEY_LENGTH} characters or fewer.`,
+      400,
+    );
+  }
+
   const body = await readJsonBody(request);
   if (!body.ok) {
     return jsonBodyError(
       body.reason,
-      "Send a JSON body with firstName, lastName, reason and scheduledAt.",
+      "Send a JSON body with firstName, lastName, reason, localStart and timeZone.",
     );
   }
 
@@ -135,13 +157,58 @@ export async function POST(request: Request) {
     return validationError(parsed.error);
   }
 
-  if (!isFutureInstant(parsed.data.scheduledAt)) {
-    return jsonError("validation_error", PAST_SCHEDULE_MESSAGE, 422, {
-      scheduledAt: [PAST_SCHEDULE_MESSAGE],
+  const resolution = localStartToInstant(
+    parsed.data.localStart,
+    parsed.data.timeZone,
+  );
+  if (!resolution.ok) {
+    const message =
+      resolution.reason === "nonexistent"
+        ? NONEXISTENT_LOCAL_TIME_MESSAGE
+        : INVALID_LOCAL_TIME_MESSAGE;
+    return jsonError("validation_error", message, 422, {
+      localStart: [message],
+    });
+  }
+  const scheduledAt = resolution.iso;
+
+  const { supabase, user } = auth.context;
+  const policy = await getSchedulingPolicy(supabase, "POST /api/consultations");
+  const durationMinutes = durationForPolicy(policy);
+  const issues = validateBookingSchedule({
+    iso: scheduledAt,
+    timeZone: parsed.data.timeZone,
+    durationMinutes,
+    policy,
+  });
+  if (issues.length > 0) {
+    const message = issues[0].message;
+    return jsonError("validation_error", message, 422, {
+      scheduledAt: [message],
     });
   }
 
-  const { supabase, user } = auth.context;
+  if (rawIdempotencyKey) {
+    const { data: replayRows, error: replayError } = await supabase.rpc(
+      "get_idempotent_booking",
+      { p_key: rawIdempotencyKey },
+    );
+    if (replayError) {
+      console.error(
+        "POST /api/consultations idempotency lookup failed:",
+        replayError.message,
+      );
+      return jsonError(
+        "internal_error",
+        "Could not create the consultation. Try again.",
+        500,
+      );
+    }
+    const replay = Array.isArray(replayRows) ? replayRows[0] : replayRows;
+    if (replay) {
+      return jsonOk(replay, { status: 200 });
+    }
+  }
 
   const { data, error } = await supabase
     .from("consultations")
@@ -150,16 +217,19 @@ export async function POST(request: Request) {
       first_name: parsed.data.firstName,
       last_name: parsed.data.lastName,
       reason: parsed.data.reason,
-      scheduled_at: parsed.data.scheduledAt,
+      scheduled_at: scheduledAt,
+      time_zone: parsed.data.timeZone,
+      duration_minutes: durationMinutes,
     })
     .select("*")
     .single();
 
   if (error || !data) {
     console.error("POST /api/consultations failed:", error?.code, error?.message);
-    if (isFutureScheduleViolation(error)) {
-      return jsonError("validation_error", PAST_SCHEDULE_MESSAGE, 422, {
-        scheduledAt: [PAST_SCHEDULE_MESSAGE],
+    const violation = mapScheduleDatabaseError(error);
+    if (violation) {
+      return jsonError(violation.code, violation.message, violation.status, {
+        scheduledAt: [violation.message],
       });
     }
     if (error?.code === "23514") {
@@ -174,6 +244,19 @@ export async function POST(request: Request) {
       "Could not create the consultation. Try again.",
       500,
     );
+  }
+
+  if (rawIdempotencyKey) {
+    const { error: rememberError } = await supabase.rpc(
+      "remember_booking_idempotency_key",
+      { p_key: rawIdempotencyKey, p_consultation_id: data.id },
+    );
+    if (rememberError) {
+      console.error(
+        "POST /api/consultations idempotency store failed:",
+        rememberError.message,
+      );
+    }
   }
 
   return jsonOk(data, { status: 201 });

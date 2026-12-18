@@ -6,13 +6,13 @@ import { AlertCircle, Loader2, UserPlus } from "lucide-react";
 
 import { signUpAction, type AuthFormState } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
+import {
+  FormField,
+  fieldControlClass,
+} from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 const initialState: AuthFormState = {};
-
-const inputClass =
-  "h-12 rounded-xl border-brand-navy/15 bg-brand-cream/40 px-3.5 text-base placeholder:text-brand-muted/55 focus-visible:border-brand-blue focus-visible:bg-white";
 
 export function SignupForm() {
   const [state, formAction, isPending] = useActionState(
@@ -51,106 +51,60 @@ export function SignupForm() {
       ) : null}
 
       <form action={formAction} className="space-y-5" noValidate>
-        <div className="space-y-2">
-          <Label
-            htmlFor="signup-email"
-            className="text-sm font-semibold text-brand-navy"
-          >
-            Email address
-          </Label>
-          <Input
-            id="signup-email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={Boolean(emailError)}
-            aria-describedby={emailError ? "signup-email-error" : undefined}
-            className={inputClass}
-          />
-          {emailError ? (
-            <p
-              id="signup-email-error"
-              className="text-sm font-medium text-destructive"
-            >
-              {emailError}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-2">
-          <Label
-            htmlFor="signup-password"
-            className="text-sm font-semibold text-brand-navy"
-          >
-            Password
-          </Label>
-          <Input
-            id="signup-password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="At least 8 characters"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={Boolean(passwordError)}
-            aria-describedby={
-              passwordError
-                ? "signup-password-error"
-                : "signup-password-hint"
-            }
-            className={inputClass}
-          />
-          {passwordError ? (
-            <p
-              id="signup-password-error"
-              className="text-sm font-medium text-destructive"
-            >
-              {passwordError}
-            </p>
-          ) : (
-            <p
-              id="signup-password-hint"
-              className="text-xs leading-relaxed text-brand-muted"
-            >
-              Use 8 or more characters.
-            </p>
+        <FormField id="signup-email" label="Email address" error={emailError}>
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={fieldControlClass}
+            />
           )}
-        </div>
+        </FormField>
 
-        <div className="space-y-2">
-          <Label
-            htmlFor="signup-confirm-password"
-            className="text-sm font-semibold text-brand-navy"
-          >
-            Confirm password
-          </Label>
-          <Input
-            id="signup-confirm-password"
-            name="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Re-enter your password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            aria-invalid={Boolean(confirmError)}
-            aria-describedby={
-              confirmError ? "signup-confirm-password-error" : undefined
-            }
-            className={inputClass}
-          />
-          {confirmError ? (
-            <p
-              id="signup-confirm-password-error"
-              className="text-sm font-medium text-destructive"
-            >
-              {confirmError}
-            </p>
-          ) : null}
-        </div>
+        <FormField
+          id="signup-password"
+          label="Password"
+          error={passwordError}
+          hint="Use 8 or more characters."
+        >
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={fieldControlClass}
+            />
+          )}
+        </FormField>
+
+        <FormField
+          id="signup-confirm-password"
+          label="Confirm password"
+          error={confirmError}
+        >
+          {(fieldProps) => (
+            <Input
+              {...fieldProps}
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              className={fieldControlClass}
+            />
+          )}
+        </FormField>
 
         <Button
           type="submit"

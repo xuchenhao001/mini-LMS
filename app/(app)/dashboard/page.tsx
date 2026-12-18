@@ -20,6 +20,7 @@ import {
   totalPages,
 } from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
+import { getSchedulingPolicy } from "@/lib/scheduling/server";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -44,12 +45,13 @@ export default async function DashboardPage({
   // (student_consultation_status_counts) rather than the page rows, so summary
   // figures stay accurate beyond the page size — and admins visiting their own
   // dashboard do not see system-wide totals next to their personal list.
-  const [listResult, countsResult] = await Promise.all([
+  const [listResult, countsResult, policy] = await Promise.all([
     supabase.rpc("list_student_consultations", {
       p_limit: DEFAULT_PAGE_SIZE,
       p_offset: offset,
     }),
     supabase.rpc("student_consultation_status_counts").single(),
+    getSchedulingPolicy(supabase, "dashboard"),
   ]);
 
   if (listResult.error || countsResult.error) {
@@ -209,6 +211,7 @@ export default async function DashboardPage({
                 <ConsultationCard
                   key={consultation.id}
                   consultation={consultation}
+                  policy={policy}
                 />
               ))}
             </div>

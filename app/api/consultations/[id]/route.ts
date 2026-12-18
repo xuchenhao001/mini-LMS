@@ -10,11 +10,17 @@ import {
 import { requireApiContext } from "@/lib/api/session";
 import {
   idParamSchema,
-  isFutureInstant,
-  isFutureScheduleViolation,
-  PAST_SCHEDULE_MESSAGE,
   updateConsultationSchema,
 } from "@/lib/consultations/validation";
+import {
+  durationForPolicy,
+  INVALID_LOCAL_TIME_MESSAGE,
+  mapScheduleDatabaseError,
+  NONEXISTENT_LOCAL_TIME_MESSAGE,
+  validateBookingSchedule,
+} from "@/lib/scheduling/policy";
+import { getSchedulingPolicy } from "@/lib/scheduling/server";
+import { localStartToInstant } from "@/lib/scheduling/zoned";
 
 type RouteParams = {
   params: Promise<{ id: string }>;
@@ -24,15 +30,17 @@ type RouteParams = {
  * PATCH /api/consultations/:id
  *
  * Body (send exactly one):
- *   { "scheduledAt": "<ISO-8601 instant>" }  reschedule; status returns to scheduled
+ *   { "localStart": "YYYY-MM-DDTHH:mm", "timeZone": "<IANA zone>" }
+ *     reschedule; status returns to scheduled
  *   { "status": "completed" | "scheduled" | "cancelled" }
  *
  * Rules:
  *   * Only the student who owns the row can change it. Admins are read-only.
  *   * Cancelled is terminal: a cancelled consultation returns 409 and is kept
  *     for history. Nothing in the API hard-deletes consultations.
- *   * A reschedule must be in the future and reopens the consultation as
- *     scheduled. "scheduled" on a completed row marks it incomplete.
+ *   * A reschedule must satisfy the scheduling policy and reopens the
+ *     consultation as scheduled. "scheduled" on a completed row marks it
+ *     incomplete.
  */
 export async function PATCH(request: Request, { params }: RouteParams) {
   const auth = await requireApiContext();
@@ -58,7 +66,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   if (!body.ok) {
     return jsonBodyError(
       body.reason,
-      "Send a JSON body with either scheduledAt or status.",
+      "Send a JSON body with either localStart and timeZone, or status.",
     );
   }
 
@@ -67,23 +75,47 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     return validationError(parsed.error);
   }
 
-  if (
-    parsed.data.scheduledAt !== undefined &&
-    !isFutureInstant(parsed.data.scheduledAt)
-  ) {
-    return jsonError("validation_error", PAST_SCHEDULE_MESSAGE, 422, {
-      scheduledAt: [PAST_SCHEDULE_MESSAGE],
-    });
-  }
-
   const { supabase, user } = auth.context;
+  let scheduledAt: string | null = null;
+  let policy: Awaited<ReturnType<typeof getSchedulingPolicy>> | null = null;
+
+  if (parsed.data.localStart !== undefined && parsed.data.timeZone !== undefined) {
+    const resolution = localStartToInstant(
+      parsed.data.localStart,
+      parsed.data.timeZone,
+    );
+    if (!resolution.ok) {
+      const message =
+        resolution.reason === "nonexistent"
+          ? NONEXISTENT_LOCAL_TIME_MESSAGE
+          : INVALID_LOCAL_TIME_MESSAGE;
+      return jsonError("validation_error", message, 422, {
+        localStart: [message],
+      });
+    }
+    scheduledAt = resolution.iso;
+
+    policy = await getSchedulingPolicy(supabase, "PATCH /api/consultations");
+    const issues = validateBookingSchedule({
+      iso: scheduledAt,
+      timeZone: parsed.data.timeZone,
+      durationMinutes: durationForPolicy(policy),
+      policy,
+    });
+    if (issues.length > 0) {
+      const message = issues[0].message;
+      return jsonError("validation_error", message, 422, {
+        scheduledAt: [message],
+      });
+    }
+  }
 
   // Read the current row through RLS. Students see only their own rows
   // (anything else is a 404); admins can see all rows, so ownership is checked
   // explicitly before attempting a write to keep admins read-only.
   const { data: current, error: readError } = await supabase
     .from("consultations")
-    .select("id, student_id, status")
+    .select("id, student_id, status, duration_minutes")
     .eq("id", parsedId.data)
     .maybeSingle();
 
@@ -116,9 +148,34 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     );
   }
 
-  const updates = parsed.data.scheduledAt
-    ? ({ scheduled_at: parsed.data.scheduledAt, status: "scheduled" } as const)
-    : ({ status: parsed.data.status } as const);
+  if (
+    scheduledAt &&
+    policy &&
+    parsed.data.timeZone !== undefined &&
+    current.duration_minutes !== durationForPolicy(policy)
+  ) {
+    const issues = validateBookingSchedule({
+      iso: scheduledAt,
+      timeZone: parsed.data.timeZone,
+      durationMinutes: current.duration_minutes,
+      policy,
+    });
+    if (issues.length > 0) {
+      const message = issues[0].message;
+      return jsonError("validation_error", message, 422, {
+        scheduledAt: [message],
+      });
+    }
+  }
+
+  const updates =
+    scheduledAt && parsed.data.timeZone
+      ? ({
+          scheduled_at: scheduledAt,
+          time_zone: parsed.data.timeZone,
+          status: "scheduled",
+        } as const)
+      : ({ status: parsed.data.status } as const);
 
   const { data: updated, error: updateError } = await supabase
     .from("consultations")
@@ -131,9 +188,10 @@ export async function PATCH(request: Request, { params }: RouteParams) {
 
   if (updateError) {
     console.error("PATCH consultation update failed:", updateError.message);
-    if (isFutureScheduleViolation(updateError)) {
-      return jsonError("validation_error", PAST_SCHEDULE_MESSAGE, 422, {
-        scheduledAt: [PAST_SCHEDULE_MESSAGE],
+    const violation = mapScheduleDatabaseError(updateError);
+    if (violation) {
+      return jsonError(violation.code, violation.message, violation.status, {
+        scheduledAt: [violation.message],
       });
     }
     if (updateError.code === "23514") {

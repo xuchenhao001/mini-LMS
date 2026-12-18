@@ -35,7 +35,8 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Maths Methods 1/2",
-      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
     };
 
     const result = await createConsultationRequest(input);
@@ -57,7 +58,8 @@ describe("createConsultationRequest", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Reason",
-        scheduledAt: "2030-06-15T10:30:00.000Z",
+        localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
       });
       expect(result).toEqual({
         ok: false,
@@ -86,7 +88,8 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
-      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
     });
 
     expect(result).toEqual({
@@ -105,7 +108,8 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
-      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
     });
     expect(nonJson).toEqual({
       ok: false,
@@ -118,7 +122,8 @@ describe("createConsultationRequest", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Reason",
-        scheduledAt: "2030-06-15T10:30:00.000Z",
+        localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
       });
       expect(result).toEqual({
         ok: false,
@@ -134,7 +139,8 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
-      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
     });
 
     expect(result).toEqual({
@@ -150,7 +156,8 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
-      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: "2030-06-15T09:30",
+      timeZone: "Australia/Melbourne",
     });
 
     expect(result).toEqual({
@@ -166,7 +173,10 @@ describe("updateConsultationRequest", () => {
     { label: "cancelled", input: { status: "cancelled" as const } },
     {
       label: "rescheduled",
-      input: { scheduledAt: "2030-06-20T10:30:00.000Z" },
+      input: {
+        localStart: "2030-06-20T09:30",
+        timeZone: "Australia/Melbourne",
+      },
     },
   ])("PATCHes the encoded consultation URL for $label", async ({ input }) => {
     const updated = makeConsultation({ student_id: STUDENT_ID });

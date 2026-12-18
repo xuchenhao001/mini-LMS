@@ -33,12 +33,17 @@
   --color-brand-blue: #4d65ff;
   --color-brand-blue-ink: #2b45d9;
   --color-brand-lime: #dcff3f;
+  --color-brand-lime-hover: #d2f43a;
   --color-brand-sky: #bdd8ff;
   --color-brand-sky-soft: #eaf2ff;
+  --color-brand-sky-hover: #dde9ff;
+  --color-brand-secondary-hover: #dfe8ff;
   --color-brand-cream: #fff9f1;
   --color-brand-sand: #f4ece1;
   --color-brand-line: #e7ddcf;
   --color-brand-muted: #52617d;
+  --color-status-cancelled: #7a4a43;
+  --color-status-cancelled-ring: #d8bdb6;
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);

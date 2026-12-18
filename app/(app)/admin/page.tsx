@@ -261,6 +261,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       <TableCell className="px-4 py-4 align-top whitespace-normal">
                         <LocalDateTime
                           iso={consultation.scheduled_at}
+                          timeZone={consultation.time_zone}
                           className="block min-w-[11.5rem] text-sm leading-relaxed font-semibold text-brand-navy"
                         />
                       </TableCell>

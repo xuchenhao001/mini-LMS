@@ -43,6 +43,8 @@ const nextConfig: NextConfig = {
   // Cache Components is intentionally disabled so authenticated routes are
   // rendered per request without a partial-prerender shell.
   cacheComponents: false,
+  // Allows E2E runs to use an isolated build directory alongside a dev server.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   turbopack: {
     rules: {
       "*.css": {

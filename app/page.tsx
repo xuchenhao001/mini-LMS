@@ -68,7 +68,7 @@ const FEATURE_CARDS = [
         <span className="rounded-full bg-brand-lime/75 px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-navy/10">
           Completed
         </span>
-        <span className="rounded-full bg-brand-sand px-2.5 py-1 text-[0.7rem] font-bold text-[#7a4a43] ring-1 ring-[#d8bdb6]/60">
+        <span className="rounded-full bg-brand-sand px-2.5 py-1 text-[0.7rem] font-bold text-status-cancelled ring-1 ring-status-cancelled-ring/60">
           Cancelled
         </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">

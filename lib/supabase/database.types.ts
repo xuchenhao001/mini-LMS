@@ -5,16 +5,50 @@ export type Database = {
   
   "public": {
           Tables: {
-            "consultations": {
+            "assistant_feedback": {
                   Row: {
-                    "created_at": string,"first_name": string,"id": string,"last_name": string,"reason": string,"scheduled_at": string,"status": Database["public"]['Enums']["consultation_status"],"student_id": string,"updated_at": string
+                    "citation_slugs": string[],"created_at": string,"id": string,"mode": string,"rating": number,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"first_name": string,"id"?: string,"last_name": string,"reason": string,"scheduled_at": string,"status"?: Database["public"]['Enums']["consultation_status"],"student_id": string,"updated_at"?: string
+                    "citation_slugs"?: string[],"created_at"?: string,"id"?: string,"mode": string,"rating": number,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"first_name"?: string,"id"?: string,"last_name"?: string,"reason"?: string,"scheduled_at"?: string,"status"?: Database["public"]['Enums']["consultation_status"],"student_id"?: string,"updated_at"?: string
+                    "citation_slugs"?: string[],"created_at"?: string,"id"?: string,"mode"?: string,"rating"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"booking_idempotency_keys": {
+                  Row: {
+                    "consultation_id": string,"created_at": string,"key": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "consultation_id": string,"created_at"?: string,"key": string,"user_id": string
+                  }
+                  Update: {
+                    "consultation_id"?: string,"created_at"?: string,"key"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_idempotency_keys_consultation_id_fkey"
+      columns: ["consultation_id"]
+isOneToOne: false
+      referencedRelation: "consultations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"consultations": {
+                  Row: {
+                    "created_at": string,"duration_minutes": number,"first_name": string,"id": string,"last_name": string,"reason": string,"scheduled_at": string,"status": Database["public"]['Enums']["consultation_status"],"student_id": string,"time_zone": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"duration_minutes"?: number,"first_name": string,"id"?: string,"last_name": string,"reason": string,"scheduled_at": string,"status"?: Database["public"]['Enums']["consultation_status"],"student_id": string,"time_zone"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"duration_minutes"?: number,"first_name"?: string,"id"?: string,"last_name"?: string,"reason"?: string,"scheduled_at"?: string,"status"?: Database["public"]['Enums']["consultation_status"],"student_id"?: string,"time_zone"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -24,6 +58,40 @@ isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
+                  ]
+                },"knowledge_chunks": {
+                  Row: {
+                    "chunk_index": number,"content": string,"doc_id": string,"id": string,"tsv": unknown
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chunk_index"?: number,"content": string,"doc_id": string,"id"?: string,"tsv"?: never
+                  }
+                  Update: {
+                    "chunk_index"?: number,"content"?: string,"doc_id"?: string,"id"?: string,"tsv"?: never
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "knowledge_chunks_doc_id_fkey"
+      columns: ["doc_id"]
+isOneToOne: false
+      referencedRelation: "knowledge_docs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"knowledge_docs": {
+                  Row: {
+                    "created_at": string,"id": string,"keywords": string[],"last_reviewed": string,"slug": string,"source": string,"title": string,"topic": string,"updated_at": string,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"keywords"?: string[],"last_reviewed"?: string,"slug": string,"source": string,"title": string,"topic": string,"updated_at"?: string,"url": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"keywords"?: string[],"last_reviewed"?: string,"slug"?: string,"source"?: string,"title"?: string,"topic"?: string,"updated_at"?: string,"url"?: string
+                  }
+                  Relationships: [
+
                   ]
                 },"profiles": {
                   Row: {
@@ -53,6 +121,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"scheduling_settings": {
+                  Row: {
+                    "close_time": string,"default_duration_minutes": number,"id": boolean,"max_duration_minutes": number,"max_horizon_days": number,"min_duration_minutes": number,"min_notice_minutes": number,"open_time": string,"open_weekdays": (number)[],"slot_step_minutes": number,"time_zone": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "close_time"?: string,"default_duration_minutes"?: number,"id"?: boolean,"max_duration_minutes"?: number,"max_horizon_days"?: number,"min_duration_minutes"?: number,"min_notice_minutes"?: number,"open_time"?: string,"open_weekdays"?: (number)[],"slot_step_minutes"?: number,"time_zone"?: string
+                  }
+                  Update: {
+                    "close_time"?: string,"default_duration_minutes"?: number,"id"?: boolean,"max_duration_minutes"?: number,"max_horizon_days"?: number,"min_duration_minutes"?: number,"min_notice_minutes"?: number,"open_time"?: string,"open_weekdays"?: (number)[],"slot_step_minutes"?: number,"time_zone"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -67,12 +149,10 @@ isOneToOne: false
 "consume_rate_limit":
 { Args: { "p_action": string }; Returns: boolean
                            },
-"is_admin":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"list_student_consultations":
-{ Args: { "p_limit"?: number,"p_offset"?: number }; Returns: {
+"get_idempotent_booking":
+{ Args: { "p_key": string }; Returns: {
               "created_at": string,
+"duration_minutes": number,
 "first_name": string,
 "id": string,
 "last_name": string,
@@ -80,6 +160,7 @@ isOneToOne: false
 "scheduled_at": string,
 "status": Database["public"]['Enums']["consultation_status"],
 "student_id": string,
+"time_zone": string,
 "updated_at": string
             }[]
                           SetofOptions: {
@@ -88,6 +169,66 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"get_scheduling_settings":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "close_time": string,
+"default_duration_minutes": number,
+"id": boolean,
+"max_duration_minutes": number,
+"max_horizon_days": number,
+"min_duration_minutes": number,
+"min_notice_minutes": number,
+"open_time": string,
+"open_weekdays": (number)[],
+"slot_step_minutes": number,
+"time_zone": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "scheduling_settings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"is_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"list_student_consultations":
+{ Args: { "p_limit"?: number,"p_offset"?: number }; Returns: {
+              "created_at": string,
+"duration_minutes": number,
+"first_name": string,
+"id": string,
+"last_name": string,
+"reason": string,
+"scheduled_at": string,
+"status": Database["public"]['Enums']["consultation_status"],
+"student_id": string,
+"time_zone": string,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "consultations"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"remember_booking_idempotency_key":
+{ Args: { "p_consultation_id": string,"p_key": string }; Returns: boolean
+                           },
+"search_knowledge_chunks":
+{ Args: { "p_limit"?: number,"p_query": string }; Returns: {
+              "chunk_id": string,
+"content": string,
+"doc_id": string,
+"last_reviewed": string,
+"rank": number,
+"slug": string,
+"source": string,
+"title": string,
+"topic": string,
+"url": string
+            }[]
+                           },
 "student_consultation_status_counts":
 { Args: Record<PropertyKey, never>; Returns: {
               "cancelled": number,"completed": number,"scheduled": number,"total": number

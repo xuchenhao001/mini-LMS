@@ -1,11 +1,23 @@
 import { z } from "zod";
 
+import {
+  INVALID_LOCAL_TIME_MESSAGE,
+  INVALID_TIME_ZONE_MESSAGE,
+  PAST_SCHEDULE_MESSAGE,
+} from "@/lib/scheduling/policy";
+import {
+  isValidTimeZone,
+  parseLocalStart,
+} from "@/lib/scheduling/zoned";
+
 // Zod 4 JIT-compiles object parsers with `new Function()`, which strict CSP
 // (`script-src` without 'unsafe-eval') reports as a violation even though Zod
 // catches the error and falls back. Disable JIT globally; schemas are small, so
 // the interpreted parser is equivalent here. This module is imported by every
 // client and server path that uses Zod.
 z.config({ jitless: true });
+
+export { PAST_SCHEDULE_MESSAGE };
 
 export const MAX_NAME_LENGTH = 80;
 export const MAX_REASON_LENGTH = 1000;
@@ -29,17 +41,21 @@ const reasonSchema = z
   .max(MAX_REASON_LENGTH, `Reason must be ${MAX_REASON_LENGTH} characters or fewer.`);
 
 /**
- * Accepts an ISO 8601 instant with an explicit UTC designator or offset and
- * normalises it to UTC. A bare local string like "2026-12-20T16:30" is
- * rejected because its timezone would be ambiguous on the server.
+ * Wall-clock booking start in the booking timezone ("YYYY-MM-DDTHH:mm").
+ * The API resolves it to UTC with the supplied IANA timezone, rejecting
+ * nonexistent DST times instead of guessing an offset.
  */
-const scheduledAtSchema = z
-  .iso
-  .datetime({
-    offset: true,
-    error: "Choose a valid date and time.",
-  })
-  .transform((value) => new Date(value).toISOString());
+const localStartSchema = z
+  .string({ error: INVALID_LOCAL_TIME_MESSAGE })
+  .refine((value) => parseLocalStart(value) !== null, {
+    error: INVALID_LOCAL_TIME_MESSAGE,
+  });
+
+const timeZoneSchema = z
+  .string({ error: INVALID_TIME_ZONE_MESSAGE })
+  .refine((value) => isValidTimeZone(value), {
+    error: INVALID_TIME_ZONE_MESSAGE,
+  });
 
 const statusSchema = z.enum(["scheduled", "completed", "cancelled"], {
   error: "Choose a valid consultation status.",
@@ -50,23 +66,47 @@ export const createConsultationSchema = z
     firstName: firstNameSchema,
     lastName: lastNameSchema,
     reason: reasonSchema,
-    scheduledAt: scheduledAtSchema,
+    localStart: localStartSchema,
+    timeZone: timeZoneSchema,
   })
   .strict();
 
 export const updateConsultationSchema = z
   .object({
-    scheduledAt: scheduledAtSchema.optional(),
+    localStart: localStartSchema.optional(),
+    timeZone: timeZoneSchema.optional(),
     status: statusSchema.optional(),
   })
   .strict()
-  .refine(
-    (value) => (value.scheduledAt === undefined) !== (value.status === undefined),
-    {
-      message: "Send either scheduledAt or status.",
-      path: ["scheduledAt"],
-    },
-  );
+  .superRefine((value, context) => {
+    const hasScheduleFields =
+      value.localStart !== undefined || value.timeZone !== undefined;
+    const hasStatus = value.status !== undefined;
+
+    if (hasScheduleFields === hasStatus) {
+      context.addIssue({
+        code: "custom",
+        message: "Send either localStart and timeZone, or status.",
+        path: ["localStart"],
+      });
+      return;
+    }
+
+    if (hasScheduleFields && value.localStart === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: INVALID_LOCAL_TIME_MESSAGE,
+        path: ["localStart"],
+      });
+    }
+    if (hasScheduleFields && value.timeZone === undefined) {
+      context.addIssue({
+        code: "custom",
+        message: INVALID_TIME_ZONE_MESSAGE,
+        path: ["timeZone"],
+      });
+    }
+  });
 
 export type CreateConsultationInput = z.infer<typeof createConsultationSchema>;
 export type UpdateConsultationInput = z.infer<typeof updateConsultationSchema>;
@@ -95,8 +135,6 @@ export const listConsultationsQuerySchema = z.object({
     .max(MAX_CONSULTATIONS_OFFSET, "Choose a valid offset.")
     .default(0),
 });
-
-export const PAST_SCHEDULE_MESSAGE = "Choose a date and time in the future.";
 
 /**
  * True when Postgres rejected a write because of the database future-time

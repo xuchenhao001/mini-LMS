@@ -16,15 +16,17 @@ import {
   zodFieldErrors,
 } from "@/lib/consultations/validation";
 
-const FUTURE_ISO = "2030-06-15T10:30:00.000Z";
+const LOCAL_START = "2030-06-15T09:30";
+const TIME_ZONE = "Australia/Melbourne";
 
 describe("createConsultationSchema", () => {
-  it("trims text fields and normalises the scheduled instant to UTC", () => {
+  it("trims text fields and keeps wall-clock start plus IANA timezone", () => {
     const result = createConsultationSchema.safeParse({
       firstName: "  Mia  ",
       lastName: " Chen ",
       reason: "  Maths Methods 1/2 — calculus.  ",
-      scheduledAt: "2030-06-15T20:30:00+10:00",
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
     });
 
     expect(result.success).toBe(true);
@@ -33,7 +35,8 @@ describe("createConsultationSchema", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Maths Methods 1/2 — calculus.",
-        scheduledAt: "2030-06-15T10:30:00.000Z",
+        localStart: LOCAL_START,
+        timeZone: TIME_ZONE,
       });
     }
   });
@@ -47,7 +50,8 @@ describe("createConsultationSchema", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
-      scheduledAt: FUTURE_ISO,
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
       [field]: value,
     });
 
@@ -62,7 +66,8 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(81),
       lastName: "b".repeat(81),
       reason: "c".repeat(1001),
-      scheduledAt: FUTURE_ISO,
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
     });
 
     expect(result.success).toBe(false);
@@ -74,28 +79,70 @@ describe("createConsultationSchema", () => {
     }
   });
 
-  it("rejects a datetime without a timezone instead of guessing", () => {
+  it.each([
+    "2030-06-15T09:30:00.000Z",
+    "2030-06-15T09:30:00+10:00",
+    "2030-06-15",
+    "2030-06-15 09:30",
+  ])("rejects non-wall-clock localStart %j", (localStart) => {
     const result = createConsultationSchema.safeParse({
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
-      scheduledAt: "2030-06-15T20:30",
+      localStart,
+      timeZone: TIME_ZONE,
     });
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(zodFieldErrors(result.error).scheduledAt?.[0]).toBe(
+      expect(zodFieldErrors(result.error).localStart?.[0]).toBe(
         "Choose a valid date and time.",
       );
     }
   });
 
-  it("rejects unknown fields so clients cannot smuggle student_id or status", () => {
+  it.each(["2030-02-30T09:30", "2030-13-01T09:00", "2030-06-15T24:00", ""])(
+    "rejects impossible calendar localStart %j",
+    (localStart) => {
+      const result = createConsultationSchema.safeParse({
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Calculus",
+        localStart,
+        timeZone: TIME_ZONE,
+      });
+      expect(result.success).toBe(false);
+    },
+  );
+
+  it.each(["", "Mars/Olympus_Mons", "Australia/Melbourne; drop", 123])(
+    "rejects invalid timeZone %j",
+    (timeZone) => {
+      const result = createConsultationSchema.safeParse({
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Calculus",
+        localStart: LOCAL_START,
+        timeZone,
+      });
+
+      expect(result.success).toBe(false);
+      if (!result.success && typeof timeZone === "string") {
+        expect(zodFieldErrors(result.error).timeZone?.[0]).toBe(
+          "Choose a valid time zone.",
+        );
+      }
+    },
+  );
+
+  it("rejects the legacy scheduledAt field and other unknown fields", () => {
     const result = createConsultationSchema.safeParse({
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
-      scheduledAt: FUTURE_ISO,
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
       student_id: "22222222-2222-4222-8222-222222222222",
       status: "completed",
     });
@@ -108,7 +155,8 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(80),
       lastName: "b".repeat(80),
       reason: "c".repeat(1000),
-      scheduledAt: FUTURE_ISO,
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
     });
     expect(atLimit.success).toBe(true);
 
@@ -116,7 +164,8 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(81),
       lastName: "b".repeat(81),
       reason: "c".repeat(1001),
-      scheduledAt: FUTURE_ISO,
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
     });
     expect(overLimit.success).toBe(false);
     if (!overLimit.success) {
@@ -132,7 +181,8 @@ describe("createConsultationSchema", () => {
       firstName: 123,
       lastName: null,
       reason: ["not", "a", "string"],
-      scheduledAt: { iso: FUTURE_ISO },
+      localStart: { value: LOCAL_START },
+      timeZone: { zone: TIME_ZONE },
     });
 
     expect(result.success).toBe(false);
@@ -141,58 +191,27 @@ describe("createConsultationSchema", () => {
       expect(errors.firstName).toEqual(["Enter a first name."]);
       expect(errors.lastName).toEqual(["Enter a last name."]);
       expect(errors.reason).toEqual(["Enter a reason for the consultation."]);
-      expect(errors.scheduledAt).toEqual(["Choose a valid date and time."]);
+      expect(errors.localStart).toEqual(["Choose a valid date and time."]);
+      expect(errors.timeZone).toEqual(["Choose a valid time zone."]);
     }
 
     expect(createConsultationSchema.safeParse(null).success).toBe(false);
     expect(createConsultationSchema.safeParse([]).success).toBe(false);
   });
-
-  it.each([
-    "2030-02-30T10:00:00.000Z",
-    "2030-13-01T10:31:00.000Z",
-    "2030-06-15T25:00:00.000Z",
-    "2030-06-15T10:30:61.000Z",
-    "2030-06-15T10:30:00+25:00",
-    "2030-06-15",
-    "",
-    " 2030-06-15T10:30:00.000Z ",
-  ])("rejects invalid ISO instant %j", (scheduledAt) => {
-    const result = createConsultationSchema.safeParse({
-      firstName: "Mia",
-      lastName: "Chen",
-      reason: "Calculus",
-      scheduledAt,
-    });
-
-    expect(result.success).toBe(false);
-  });
-
-  it("keeps a negative UTC offset as the same UTC instant", () => {
-    const result = createConsultationSchema.safeParse({
-      firstName: "Mia",
-      lastName: "Chen",
-      reason: "Calculus",
-      scheduledAt: "2030-06-14T20:30:00-05:00",
-    });
-
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.scheduledAt).toBe("2030-06-15T01:30:00.000Z");
-    }
-  });
 });
 
 describe("updateConsultationSchema", () => {
-  it("accepts a future reschedule payload", () => {
+  it("accepts a reschedule payload with localStart and timeZone", () => {
     const result = updateConsultationSchema.safeParse({
-      scheduledAt: "2030-06-15T20:30:00+10:00",
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
     });
 
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data).toEqual({
-        scheduledAt: "2030-06-15T10:30:00.000Z",
+        localStart: LOCAL_START,
+        timeZone: TIME_ZONE,
       });
     }
   });
@@ -210,9 +229,10 @@ describe("updateConsultationSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a payload with both scheduledAt and status", () => {
+  it("rejects a payload with both schedule fields and status", () => {
     const result = updateConsultationSchema.safeParse({
-      scheduledAt: FUTURE_ISO,
+      localStart: LOCAL_START,
+      timeZone: TIME_ZONE,
       status: "completed",
     });
     expect(result.success).toBe(false);
@@ -222,34 +242,52 @@ describe("updateConsultationSchema", () => {
     const result = updateConsultationSchema.safeParse({});
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(zodFieldErrors(result.error).scheduledAt?.[0]).toBe(
-        "Send either scheduledAt or status.",
+      expect(zodFieldErrors(result.error).localStart?.[0]).toBe(
+        "Send either localStart and timeZone, or status.",
       );
     }
   });
 
-  it("rejects arbitrary fields such as first_name or student_id", () => {
-    const result = updateConsultationSchema.safeParse({
-      first_name: "Someone",
-      student_id: "22222222-2222-4222-8222-222222222222",
+  it("explains when only part of the schedule pair is supplied", () => {
+    const onlyStart = updateConsultationSchema.safeParse({
+      localStart: LOCAL_START,
     });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects an empty string, invalid offset, or non-string in scheduledAt", () => {
-    for (const scheduledAt of ["", "2030-06-15T10:30", 12345, null]) {
-      const result = updateConsultationSchema.safeParse({ scheduledAt });
-      expect(result.success).toBe(false);
+    const onlyZone = updateConsultationSchema.safeParse({
+      timeZone: TIME_ZONE,
+    });
+    expect(onlyStart.success).toBe(false);
+    expect(onlyZone.success).toBe(false);
+    if (!onlyStart.success) {
+      expect(zodFieldErrors(onlyStart.error).timeZone).toEqual([
+        "Choose a valid time zone.",
+      ]);
+    }
+    if (!onlyZone.success) {
+      expect(zodFieldErrors(onlyZone.error).localStart).toEqual([
+        "Choose a valid date and time.",
+      ]);
     }
   });
 
-  it("normalises a negative offset to UTC when rescheduling", () => {
-    const result = updateConsultationSchema.safeParse({
-      scheduledAt: "2030-06-14T20:30:00-05:00",
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.scheduledAt).toBe("2030-06-15T01:30:00.000Z");
+  it("rejects arbitrary fields such as first_name, student_id or scheduledAt", () => {
+    for (const body of [
+      {
+        first_name: "Someone",
+        student_id: "22222222-2222-4222-8222-222222222222",
+      },
+      { scheduledAt: "2030-06-15T10:30:00.000Z" },
+    ]) {
+      expect(updateConsultationSchema.safeParse(body).success).toBe(false);
+    }
+  });
+
+  it("rejects invalid localStart or non-string values", () => {
+    for (const localStart of ["", "2030-06-15T09:30:00Z", 12345, null]) {
+      const result = updateConsultationSchema.safeParse({
+        localStart,
+        timeZone: TIME_ZONE,
+      });
+      expect(result.success).toBe(false);
     }
   });
 });

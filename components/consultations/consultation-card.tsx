@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
+  CalendarPlus,
   CalendarX2,
   Loader2,
   Lock,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { DateTimePicker, validatePickerValue } from "@/components/consultations/date-time-picker";
 import { LocalDateBadge, LocalDateTime } from "@/components/consultations/local-date-time";
 import { StatusBadge } from "@/components/consultations/status-badge";
 import {
@@ -37,23 +39,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { updateConsultationRequest } from "@/lib/consultations/client";
+import { FormField } from "@/components/ui/form-field";
 import {
-  dateTimeLocalToIso,
-  toDateTimeLocalValue,
-} from "@/lib/consultations/format";
-import { PAST_SCHEDULE_MESSAGE } from "@/lib/consultations/validation";
+  scheduleFieldError,
+  updateConsultationRequest,
+} from "@/lib/consultations/client";
 import type { Consultation } from "@/lib/consultations/types";
+import type { SchedulingPolicy } from "@/lib/scheduling/policy";
+import { instantToLocalStart } from "@/lib/scheduling/zoned";
 import { cn } from "@/lib/utils";
 
 type PendingAction = "toggle" | "cancel" | "reschedule" | null;
 
 export function ConsultationCard({
   consultation,
+  policy,
 }: {
   consultation: Consultation;
+  policy: SchedulingPolicy;
 }) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
@@ -67,8 +70,6 @@ export function ConsultationCard({
   const fullName = `${consultation.first_name} ${consultation.last_name}`;
   const titleId = `consultation-${consultation.id}-title`;
   const rescheduleInputId = `reschedule-${consultation.id}`;
-  const rescheduleErrorId = `reschedule-${consultation.id}-error`;
-  const rescheduleHintId = `reschedule-${consultation.id}-hint`;
 
   const dateTone = isCancelled
     ? "bg-brand-sand text-brand-muted"
@@ -109,7 +110,9 @@ export function ConsultationCard({
 
   function openReschedule() {
     if (pendingAction) return;
-    setRescheduleValue(toDateTimeLocalValue(consultation.scheduled_at));
+    setRescheduleValue(
+      instantToLocalStart(consultation.scheduled_at, policy.timeZone),
+    );
     setRescheduleError(undefined);
     setRescheduleOpen(true);
   }
@@ -118,20 +121,17 @@ export function ConsultationCard({
     event.preventDefault();
     if (pendingAction) return;
 
-    const iso = dateTimeLocalToIso(rescheduleValue);
-    if (!iso) {
-      setRescheduleError("Choose a valid date and time.");
-      return;
-    }
-    if (Date.parse(iso) <= Date.now()) {
-      setRescheduleError(PAST_SCHEDULE_MESSAGE);
+    const scheduleError = validatePickerValue(rescheduleValue, policy);
+    if (scheduleError) {
+      setRescheduleError(scheduleError);
       return;
     }
 
     setRescheduleError(undefined);
     setPendingAction("reschedule");
     const result = await updateConsultationRequest(consultation.id, {
-      scheduledAt: iso,
+      localStart: rescheduleValue,
+      timeZone: policy.timeZone,
     });
 
     if (!result.ok) {
@@ -140,8 +140,9 @@ export function ConsultationCard({
         return;
       }
 
-      if (result.fieldErrors?.scheduledAt?.[0]) {
-        setRescheduleError(result.fieldErrors.scheduledAt[0]);
+      const fieldError = scheduleFieldError(result);
+      if (fieldError) {
+        setRescheduleError(fieldError);
         setPendingAction(null);
         return;
       }
@@ -203,7 +204,11 @@ export function ConsultationCard({
     >
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-6">
         <div className="flex items-center justify-between gap-4 sm:flex-col sm:justify-start">
-          <LocalDateBadge iso={consultation.scheduled_at} className={dateTone} />
+          <LocalDateBadge
+            iso={consultation.scheduled_at}
+            timeZone={consultation.time_zone}
+            className={dateTone}
+          />
           <StatusBadge status={consultation.status} className="sm:hidden" />
         </div>
 
@@ -231,7 +236,13 @@ export function ConsultationCard({
               className="size-4 shrink-0 text-brand-blue-ink"
               aria-hidden="true"
             />
-            <LocalDateTime iso={consultation.scheduled_at} />
+            <LocalDateTime
+              iso={consultation.scheduled_at}
+              timeZone={consultation.time_zone}
+            />
+            <span className="rounded-full bg-brand-sand px-2 py-0.5 text-xs font-semibold text-brand-muted">
+              {consultation.duration_minutes} min
+            </span>
           </p>
 
           {isCancelled ? (
@@ -256,7 +267,7 @@ export function ConsultationCard({
                 className={cn(
                   isCompleted
                     ? "border-brand-navy/15 bg-white"
-                    : "bg-brand-sky-soft text-brand-navy hover:bg-[#dde9ff]",
+                    : "bg-brand-sky-soft text-brand-navy hover:bg-brand-sky-hover",
                 )}
               >
                 {pendingAction === "toggle" ? (
@@ -285,6 +296,21 @@ export function ConsultationCard({
               >
                 <CalendarClock className="size-4" aria-hidden="true" />
                 Reschedule
+              </Button>
+
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="text-brand-blue-ink hover:bg-brand-sky-soft"
+              >
+                <a
+                  href={`/api/consultations/${consultation.id}/ics`}
+                  download
+                >
+                  <CalendarPlus className="size-4" aria-hidden="true" />
+                  Add to calendar
+                </a>
               </Button>
 
               <AlertDialog
@@ -317,6 +343,7 @@ export function ConsultationCard({
                       The consultation for {fullName} on{" "}
                       <LocalDateTime
                         iso={consultation.scheduled_at}
+                        timeZone={consultation.time_zone}
                         className="font-semibold text-brand-navy"
                       />{" "}
                       will be marked as cancelled. It stays in your history and
@@ -379,43 +406,25 @@ export function ConsultationCard({
           </DialogHeader>
 
           <form onSubmit={handleReschedule} className="space-y-4" noValidate>
-            <div className="space-y-2">
-              <Label
-                htmlFor={rescheduleInputId}
-                className="text-sm font-semibold text-brand-navy"
-              >
-                New date and time
-              </Label>
-              <Input
-                id={rescheduleInputId}
-                type="datetime-local"
-                value={rescheduleValue}
-                onChange={(event) => {
-                  setRescheduleValue(event.target.value);
-                  if (rescheduleError) setRescheduleError(undefined);
-                }}
-                aria-invalid={Boolean(rescheduleError)}
-                aria-describedby={
-                  rescheduleError ? rescheduleErrorId : rescheduleHintId
-                }
-                className="h-12 rounded-xl border-brand-navy/15 bg-brand-cream/40 px-3.5 text-base focus-visible:border-brand-blue focus-visible:bg-white"
-              />
-              {rescheduleError ? (
-                <p
-                  id={rescheduleErrorId}
-                  className="text-sm font-medium text-destructive"
-                >
-                  {rescheduleError}
-                </p>
-              ) : (
-                <p
-                  id={rescheduleHintId}
-                  className="text-xs leading-relaxed text-brand-muted"
-                >
-                  Shown in your local time zone. Choose a time in the future.
-                </p>
+            <FormField
+              id={rescheduleInputId}
+              label="New date and time"
+              error={rescheduleError}
+              hint={`Times are shown in ${policy.timeZone}. Choose an available time in the future.`}
+            >
+              {(fieldProps) => (
+                <DateTimePicker
+                  {...fieldProps}
+                  value={rescheduleValue}
+                  onChange={(value) => {
+                    setRescheduleValue(value);
+                    if (rescheduleError) setRescheduleError(undefined);
+                  }}
+                  policy={policy}
+                  disabled={pendingAction === "reschedule"}
+                />
               )}
-            </div>
+            </FormField>
 
             <DialogFooter className="mx-0 mb-0 mt-2 flex-col-reverse gap-2.5 rounded-none border-0 bg-transparent p-0 sm:flex-row sm:justify-end">
               <DialogClose asChild>

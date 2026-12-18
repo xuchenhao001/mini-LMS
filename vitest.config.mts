@@ -13,6 +13,11 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["{app,lib,components,tests}/**/*.test.{ts,tsx}"],
+    setupFiles: ["./tests/setup.ts"],
+    include: [
+      "{app,lib,components,tests}/**/*.test.{ts,tsx}",
+      "e2e/**/*.spec.ts",
+    ],
+    exclude: ["e2e/**", "node_modules/**"],
   },
 });

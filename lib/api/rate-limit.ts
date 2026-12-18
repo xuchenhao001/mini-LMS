@@ -4,7 +4,11 @@ import type { NextResponse } from "next/server";
 import { jsonError } from "@/lib/api/http";
 import type { Database } from "@/lib/supabase/database.types";
 
-type RateLimitAction = "consultation_create" | "consultation_update";
+type RateLimitAction =
+  | "consultation_create"
+  | "consultation_update"
+  | "assistant_brief"
+  | "assistant_feedback";
 
 /**
  * Consumes one unit of the signed-in user's fixed-window quota through the

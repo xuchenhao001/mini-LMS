@@ -1,5 +1,25 @@
 # QA Report — Contour Learning Hub Mini-LMS
 
+> **Addendum 2026-12-19 — scheduling/date-time remediation.** The native
+> `datetime-local` fields were replaced by a composed shadcn date-time picker
+> shared by booking and reschedule (ADR 0002). The scheduling contract (ADR 0001)
+> now stores booking timezone + duration, reads a single `scheduling_settings`
+> policy, enforces opening hours/notice/horizon/duration and per-student overlap
+> in PostgreSQL (`enforce_consultation_policy`) and the API, accepts wall-clock
+> `localStart` + `timeZone` (breaking v2 API), adds `Idempotency-Key` replay
+> protection and `.ics` calendar export, and renders times deterministically in
+> the stored booking timezone. Shared `FormField`, workspace/auth skip links,
+> token cleanup, jsdom Testing Library + axe component tests, Playwright E2E
+> (`pnpm test:e2e`, 6 tests across desktop/mobile and browser timezones), CI and
+> Renovate configuration were added. Final verification for this revision:
+> `pnpm lint`, `pnpm typecheck`, `pnpm test` (37 files passed, 448 tests, 6
+> integration cases skipped by default), `pnpm build`, `pnpm db:test` (124/124),
+> `pnpm test:integration` (6/6) and `pnpm test:e2e` (6/6) all pass locally; the
+> GitHub Actions workflow is configured for CI but was not executed locally.
+> See `docs/openapi.yaml`, ADRs and `docs/roadmap.md`; the historic report below
+> describes the pre-remediation baseline and is superseded where it mentions
+> datetime-local, viewer-timezone display or the UTC fallback marker.
+
 Date: 2026-12-18
 Canonical tracker: [`docs/feature-status-tracker.csv`](feature-status-tracker.csv) — **86 user stories**, all passing (79 `Pass`, 3 `Pass (fixed)`, 4 `Pass (unit)`).
 

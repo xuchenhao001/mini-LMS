@@ -2,6 +2,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Consultation } from "@/lib/consultations/types";
+import {
+  getZonedParts,
+  localStartToInstant,
+} from "@/lib/scheduling/zoned";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**
@@ -48,6 +52,25 @@ async function signIn(email: string): Promise<Authed> {
 
 function futureIso(offsetMs: number): string {
   return new Date(Date.now() + offsetMs).toISOString();
+}
+
+const TEST_TIME_ZONE = "Australia/Melbourne";
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** Returns a UTC instant for a valid open-hours slot N days ahead. */
+function validSlotIso(daysAhead: number, localHour = 10): string {
+  const parts = getZonedParts(
+    futureIso(daysAhead * 24 * 60 * 60 * 1000),
+    TEST_TIME_ZONE,
+  );
+  if (!parts) throw new Error("Could not resolve test schedule time");
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  // Move Sundays to Monday so the default Mon–Sat policy accepts the slot.
+  if (parts.weekday === 7) date.setUTCDate(date.getUTCDate() + 1);
+  const localStart = `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(localHour)}:00`;
+  const resolved = localStartToInstant(localStart, TEST_TIME_ZONE);
+  if (!resolved.ok) throw new Error(`Invalid test slot ${localStart}`);
+  return resolved.iso;
 }
 
 function expectedDashboardOrder(rows: Consultation[]): string[] {
@@ -185,9 +208,9 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
     expect((adminList ?? []).some((row) => row.student_id === mia.userId)).toBe(false);
   });
 
-  it("enforces column grants, RLS, terminal cancellation and the future-time trigger through real PostgREST", async () => {
-    const scheduledAt = futureIso(7 * 24 * 60 * 60 * 1000);
-    const rescheduledAt = futureIso(8 * 24 * 60 * 60 * 1000);
+  it("enforces column grants, RLS, terminal cancellation and the scheduling policy through real PostgREST", async () => {
+    const scheduledAt = validSlotIso(7);
+    const rescheduledAt = validSlotIso(8);
 
     // Legitimate insert: owner derived from the verified JWT subject, status defaulted.
     const inserted = await mia.client
@@ -203,6 +226,8 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
       .single();
     expect(inserted.error).toBeNull();
     expect(inserted.data?.status).toBe("scheduled");
+    expect(inserted.data?.time_zone).toBe(TEST_TIME_ZONE);
+    expect(inserted.data?.duration_minutes).toBe(60);
     const createdId = inserted.data!.id;
 
     // Forged status column → column-level grant denied.
@@ -211,7 +236,7 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
       first_name: "Integration",
       last_name: "Check",
       reason: "Forged status.",
-      scheduled_at: scheduledAt,
+      scheduled_at: rescheduledAt,
       status: "completed",
     } as never);
     expect(forgedStatus.error?.code).toBe("42501");
@@ -222,9 +247,19 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
       first_name: "Integration",
       last_name: "Check",
       reason: "Forged owner.",
-      scheduled_at: scheduledAt,
+      scheduled_at: validSlotIso(9),
     });
     expect(forgedOwner.error?.code).toBe("42501");
+
+    // Overlapping booking for the same student → trigger exclusion violation.
+    const overlapInsert = await mia.client.from("consultations").insert({
+      student_id: mia.userId,
+      first_name: "Integration",
+      last_name: "Overlap",
+      reason: "Overlapping booking.",
+      scheduled_at: scheduledAt,
+    });
+    expect(overlapInsert.error?.code).toBe("23P01");
 
     // Past booking → database trigger check violation (23514).
     const pastInsert = await mia.client.from("consultations").insert({
@@ -236,6 +271,17 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
     });
     expect(pastInsert.error?.code).toBe("23514");
     expect(pastInsert.error?.message).toContain("future");
+
+    // Minimum notice violation → 23514 with the policy message.
+    const tooSoonInsert = await mia.client.from("consultations").insert({
+      student_id: mia.userId,
+      first_name: "Integration",
+      last_name: "Check",
+      reason: "Too soon.",
+      scheduled_at: futureIso(10 * 60 * 1000),
+    });
+    expect(tooSoonInsert.error?.code).toBe("23514");
+    expect(tooSoonInsert.error?.message).toContain("at least 60 minutes");
 
     // Non-granted column update → permission denied.
     const forgedName = await mia.client
@@ -365,5 +411,32 @@ describe.skipIf(!enabled)("local Supabase PostgREST integration", () => {
       p_offset: 0,
     });
     expect(anonList.error?.code).toBe("42501");
+  });
+
+  it("exposes scheduling settings only through the RPC and scopes idempotency keys to their caller", async () => {
+    const settings = await mia.client.rpc("get_scheduling_settings");
+    expect(settings.error).toBeNull();
+    const row = Array.isArray(settings.data) ? settings.data[0] : settings.data;
+    expect(row).toMatchObject({
+      time_zone: TEST_TIME_ZONE,
+      min_notice_minutes: 60,
+      max_horizon_days: 180,
+      default_duration_minutes: 60,
+    });
+
+    const directSettings = await mia.client
+      .from("scheduling_settings")
+      .select("*");
+    expect(directSettings.error?.code).toBe("42501");
+
+    const directKeys = await mia.client
+      .from("booking_idempotency_keys")
+      .select("*");
+    expect(directKeys.error?.code).toBe("42501");
+
+    const secretUrl = process.env.SUPABASE_INTEGRATION_URL ?? "";
+    const anon = createClient<Database>(secretUrl, KEY);
+    const anonSettings = await anon.rpc("get_scheduling_settings");
+    expect(anonSettings.error?.code).toBe("42501");
   });
 });

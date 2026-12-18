@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { AlertTriangle, RotateCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { reportError } from "@/lib/observability/report";
 
 export default function AppError({
   error,
@@ -13,7 +14,7 @@ export default function AppError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error);
+    reportError("workspace_error_boundary", error, { digest: error.digest });
   }, [error]);
 
   return (

@@ -12,6 +12,12 @@ const PANEL_POINTS = [
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-full focus:bg-brand-lime focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-brand-navy focus:ring-2 focus:ring-brand-navy"
+      >
+        Skip to main content
+      </a>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-28 -right-24 -z-10 size-[26rem] rounded-full bg-brand-sky/45 blur-3xl"
@@ -32,7 +38,10 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         </Link>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-5 pt-2 pb-10 sm:px-8 lg:py-10">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-6xl flex-1 items-center px-5 pt-2 pb-10 sm:px-8 lg:py-10"
+      >
         <div className="grid w-full items-stretch gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10">
           <section className="enter-rise relative hidden overflow-hidden rounded-[2.25rem] bg-brand-navy p-10 text-brand-cream lg:flex lg:flex-col lg:justify-between xl:p-12">
             <div

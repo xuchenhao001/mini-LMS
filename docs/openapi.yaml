@@ -1,0 +1,748 @@
+openapi: 3.1.0
+info:
+  title: Contour Learning Hub — API
+  version: 2.1.0
+  description: |
+    Authenticated consultation booking and management API plus the optional
+    pre-booking brief assistant. All requests use the Supabase SSR session
+    cookies; ownership and admin read-only access are enforced by Postgres RLS
+    and column grants, not only by the handlers.
+
+    v2.0.0 is a breaking change from v1: create/reschedule now send a
+    wall-clock `localStart` plus an IANA `timeZone` instead of a pre-resolved
+    ISO `scheduledAt`, and responses include `time_zone` and
+    `duration_minutes`.
+
+    v2.1.0 adds `POST /assistant/brief` (NDJSON brief review with curated
+    official citations, optional OpenRouter-generated suggestions and a
+    deterministic fallback) and `POST /assistant/feedback` (thumbs up/down).
+servers:
+  - url: /api
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sb-access-token
+  headers:
+    CacheControl:
+      description: All API responses are private and never cached.
+      schema:
+        type: string
+        example: private, no-store, max-age=0
+    RetryAfter:
+      schema:
+        type: integer
+        example: 300
+  schemas:
+    ConsultationStatus:
+      type: string
+      enum: [scheduled, completed, cancelled]
+    Consultation:
+      type: object
+      required:
+        - id
+        - student_id
+        - first_name
+        - last_name
+        - reason
+        - scheduled_at
+        - time_zone
+        - duration_minutes
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        student_id:
+          type: string
+          format: uuid
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        scheduled_at:
+          type: string
+          format: date-time
+          description: Authoritative UTC instant.
+        time_zone:
+          type: string
+          description: IANA timezone the booking wall-clock time was entered in.
+          example: Australia/Melbourne
+        duration_minutes:
+          type: integer
+          example: 60
+        status:
+          $ref: "#/components/schemas/ConsultationStatus"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LocalStart:
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'
+      example: "2030-06-15T09:30"
+      description: Wall-clock start in the supplied IANA timezone.
+    TimeZone:
+      type: string
+      example: Australia/Melbourne
+      description: Valid IANA timezone identifier.
+    CreateConsultationInput:
+      type: object
+      additionalProperties: false
+      required: [firstName, lastName, reason, localStart, timeZone]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        localStart:
+          $ref: "#/components/schemas/LocalStart"
+        timeZone:
+          $ref: "#/components/schemas/TimeZone"
+    UpdateConsultationInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [localStart, timeZone]
+          properties:
+            localStart:
+              $ref: "#/components/schemas/LocalStart"
+            timeZone:
+              $ref: "#/components/schemas/TimeZone"
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status:
+              $ref: "#/components/schemas/ConsultationStatus"
+    Pagination:
+      type: object
+      required: [limit, offset, total, hasMore]
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - bad_request
+                - validation_error
+                - unauthenticated
+                - not_found
+                - conflict
+                - forbidden
+                - unsupported_media_type
+                - payload_too_large
+                - rate_limited
+                - internal_error
+            message:
+              type: string
+            fieldErrors:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+    ConsultationEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: "#/components/schemas/Consultation"
+    ConsultationListEnvelope:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Consultation"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    AssistantBriefInput:
+      type: object
+      additionalProperties: false
+      required: [brief]
+      properties:
+        brief:
+          type: string
+          minLength: 3
+          maxLength: 1000
+    AssistantCitation:
+      type: object
+      required: [number, slug, title, url, source, topic, lastReviewedAt]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          description: 1-based number used for inline `[n]` markers.
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+          description: HTTPS URL from the curated official knowledge base.
+        source:
+          type: string
+        topic:
+          type: string
+        lastReviewedAt:
+          type: string
+          format: date
+    AssistantChecklistItem:
+      type: object
+      required: [id, status, label]
+      properties:
+        id:
+          type: string
+          enum: [subject, topic, goal, context]
+        status:
+          type: string
+          enum: [good, improve]
+        label:
+          type: string
+        hint:
+          type: string
+    AssistantBriefFeedback:
+      type: object
+      required:
+        - mode
+        - summary
+        - suggestions
+        - clarifyingQuestions
+        - draftReason
+        - checklist
+        - citations
+      properties:
+        mode:
+          type: string
+          enum: [ai, fallback]
+        summary:
+          type: [string, "null"]
+        suggestions:
+          type: array
+          items:
+            type: string
+        clarifyingQuestions:
+          type: array
+          items:
+            type: string
+        draftReason:
+          type: [string, "null"]
+          maxLength: 1000
+        checklist:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantChecklistItem"
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantCitation"
+    AssistantBriefEvent:
+      description: One NDJSON line from `POST /assistant/brief`.
+      oneOf:
+        - type: object
+          required: [type, citations, checklist]
+          properties:
+            type:
+              const: context
+            citations:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssistantCitation"
+            checklist:
+              type: array
+              items:
+                $ref: "#/components/schemas/AssistantChecklistItem"
+        - type: object
+          required: [type, text]
+          properties:
+            type:
+              const: delta
+            text:
+              type: string
+        - type: object
+          required: [type, result]
+          properties:
+            type:
+              const: result
+            result:
+              $ref: "#/components/schemas/AssistantBriefFeedback"
+    AssistantFeedbackInput:
+      type: object
+      additionalProperties: false
+      required: [rating, mode]
+      properties:
+        rating:
+          type: string
+          enum: [up, down]
+        mode:
+          type: string
+          enum: [ai, fallback]
+        citationSlugs:
+          type: array
+          maxItems: 10
+          default: []
+          items:
+            type: string
+            maxLength: 80
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+    AssistantFeedbackEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [id]
+          properties:
+            id:
+              type: string
+              format: uuid
+security:
+  - cookieAuth: []
+paths:
+  /consultations:
+    get:
+      summary: List visible consultations
+      description: |
+        RLS-scoped: students see their own rows, admins see every row. Ordered
+        by `scheduled_at` ascending then `id` ascending. Supports offset paging.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+      responses:
+        "200":
+          description: Page of consultations with pagination metadata.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultationListEnvelope"
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Invalid pagination query.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      summary: Book a consultation
+      description: |
+        Resolves `localStart` in `timeZone` to UTC, applies the organisation
+        scheduling policy (opening hours, minimum notice, horizon, duration,
+        overlap) and creates a scheduled row owned by the session user.
+        Send an `Idempotency-Key` header to make retries safe; replaying the
+        same key returns the original booking with HTTP 200.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConsultationInput"
+      responses:
+        "201":
+          description: Booking created.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultationEnvelope"
+        "200":
+          description: Idempotent replay returning the previously created booking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultationEnvelope"
+        "400":
+          description: Malformed JSON or overlong Idempotency-Key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cross-origin write.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Overlapping active consultation for the same student.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Request body larger than 16 KB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: Non-JSON content type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Validation or scheduling-policy error (fieldErrors keyed by input or `scheduledAt`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Per-user create quota exhausted (30/hour).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /consultations/{id}:
+    patch:
+      summary: Reschedule or change consultation status
+      description: |
+        Send either `{ localStart, timeZone }` to reschedule (reopens as
+        scheduled) or `{ status }` to complete/incomplete/cancel. Only the
+        owning student can update; admins are read-only. Cancelled rows are
+        terminal (409).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConsultationInput"
+      responses:
+        "200":
+          description: Updated consultation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultationEnvelope"
+        "400":
+          description: Malformed JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Admin targeting another student's row, or cross-origin.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Row not found or hidden by RLS; malformed UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: Cancelled row, overlap conflict, or conditional update race.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Validation or scheduling-policy error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Per-user update quota exhausted (120/hour).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /consultations/{id}/ics:
+    get:
+      summary: Download a consultation as an iCalendar file
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: RFC 5545 iCalendar attachment (single VEVENT, UTC DTSTART/DTEND).
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            text/calendar:
+              schema:
+                type: string
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Row not found or hidden by RLS.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /assistant/brief:
+    post:
+      summary: Get feedback on a draft consultation brief
+      description: |
+        Reviews the student's draft reason before they book. The response is an
+        NDJSON stream (`application/x-ndjson`, one JSON object per line):
+        `context` (server-selected official citations + deterministic checklist),
+        zero or more `delta` events with the streamed AI summary, and exactly one
+        final `result`. `result.mode` is `ai` when the model returned valid
+        structured output, otherwise `fallback` (checklist + citations only).
+
+        Links are always resolved server-side from the curated official knowledge
+        base and filtered by an HTTPS official-host allowlist; the model only
+        cites source numbers and never supplies URLs. Without an OpenRouter key,
+        on provider error/timeout or on invalid model output, the stream still
+        completes with a fallback result. Rate limit: 20 per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantBriefInput"
+      responses:
+        "200":
+          description: NDJSON stream ending with one `result` event.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+              example: |
+                {"type":"context","citations":[{"number":1,"slug":"vce-mathematical-methods","title":"VCE Mathematical Methods","url":"https://www.vcaa.vic.edu.au/curriculum/vce-curriculum/vce-study-designs/mathematical-methods/vce-mathematical-methods","source":"VCAA","topic":"VCE Mathematics","lastReviewedAt":"2026-12-19"}],"checklist":[{"id":"subject","status":"good","label":"Names a subject or course"}]}
+                {"type":"delta","text":"You need help with chain rule questions before your SAC [1]."}
+                {"type":"result","result":{"mode":"ai","summary":"You need help with chain rule questions before your SAC [1].","suggestions":["Name the calculus topic that is hardest."],"clarifyingQuestions":["Which calculus question type is unclear?"],"draftReason":"I need help with chain rule questions in Maths Methods 1/2 before my SAC.","checklist":[{"id":"subject","status":"good","label":"Names a subject or course"}],"citations":[{"number":1,"slug":"vce-mathematical-methods","title":"VCE Mathematical Methods","url":"https://www.vcaa.vic.edu.au/curriculum/vce-curriculum/vce-study-designs/mathematical-methods/vce-mathematical-methods","source":"VCAA","topic":"VCE Mathematics","lastReviewedAt":"2026-12-19"}]}}
+        "400":
+          description: Malformed JSON body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Request body larger than 16 KB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: Content-Type is not application/json.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Brief failed validation (3-1000 characters, no unknown fields).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Per-user brief-check quota exhausted (20/hour).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Unexpected server failure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /assistant/feedback:
+    post:
+      summary: Record thumbs feedback for a brief check
+      description: |
+        Stores the signed-in user's rating, response mode and cited doc slugs.
+        Never stores the brief text. RLS restricts rows to the caller. Rate
+        limit: 60 per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantFeedbackInput"
+      responses:
+        "201":
+          description: Feedback recorded.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantFeedbackEnvelope"
+        "400":
+          description: Malformed JSON body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cross-origin request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: Request body larger than 16 KB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "415":
+          description: Content-Type is not application/json.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: Invalid rating, mode or citation slugs (or unknown fields).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: Per-user feedback quota exhausted (60/hour).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Unexpected server failure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
