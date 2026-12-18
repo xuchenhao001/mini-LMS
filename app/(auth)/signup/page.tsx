@@ -32,9 +32,9 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           <div className="flex size-14 items-center justify-center rounded-2xl bg-brand-sky-soft text-brand-blue-ink">
             <MailCheck className="size-7" aria-hidden="true" />
           </div>
-          <h2 className="mt-5 text-3xl font-extrabold tracking-[-0.035em] text-brand-navy">
+          <h1 className="mt-5 text-3xl font-extrabold tracking-[-0.035em] text-brand-navy">
             Check your inbox
-          </h2>
+          </h1>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-brand-muted">
             We sent a confirmation link to your email address. Open it to
             activate your student account, then sign in to book a consultation.

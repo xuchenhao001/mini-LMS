@@ -64,14 +64,14 @@ function getNavItems(role: UserRole): NavItem[] {
   return items;
 }
 
-function SignOutSubmit({ compact = false }: { compact?: boolean }) {
+function SignOutSubmit() {
   const { pending } = useFormStatus();
 
   return (
     <Button
       type="submit"
       variant="outline"
-      size={compact ? "sm" : "default"}
+      size="sm"
       className="w-full justify-center border-brand-navy/15 bg-white/70 text-brand-navy hover:bg-white"
       disabled={pending}
     >
@@ -145,7 +145,7 @@ function SidebarContent({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-1">
-        <BrandLogo showLabel={false} />
+        <BrandLogo />
       </div>
 
       <nav aria-label="Main navigation" className="mt-7 flex-1 space-y-1.5 overflow-y-auto">
@@ -189,7 +189,7 @@ function SidebarContent({
           </div>
         </div>
         <form action={signOutAction} className="mt-3.5">
-          <SignOutSubmit compact />
+          <SignOutSubmit />
         </form>
       </div>
     </div>
@@ -208,8 +208,8 @@ export function AppNav({
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-brand-line/80 bg-background px-4 py-3 sm:px-6 lg:hidden">
-        <BrandLogo showLabel={false} />
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-brand-line/80 bg-background px-4 py-2.5 sm:px-6 lg:hidden">
+        <BrandLogo />
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button
@@ -227,7 +227,9 @@ export function AppNav({
           >
             <SheetTitle className="sr-only">Navigation</SheetTitle>
             <SheetDescription className="sr-only">
-              Move between your dashboard, booking form and admin view, or sign out.
+              {role === "admin"
+                ? "Move between your dashboard, booking form and all consultations, or sign out."
+                : "Move between your dashboard and booking form, or sign out."}
             </SheetDescription>
             <SidebarContent
               email={email}

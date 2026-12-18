@@ -16,7 +16,7 @@ For the visual language, tokens, components, page patterns, UX writing and acces
   - **Reschedule** (dialog with a `datetime-local` picker; future times only).
   - **Cancel** (confirmation dialog; leaves the booking in history as `cancelled`).
 - **Booking form:** first name, last name, reason for consultation and date/time. Creates a consultation for the signed-in student; names are prefilled from the student's latest booking.
-- **Admin view (`/admin`):** a paginated, read-only register of every consultation (20 per page) with SQL aggregate summary counts, student names and IDs, reasons, scheduled times and statuses. Non-admins are redirected; admins have no API or database write policy for other students' consultations.
+- **Admin register (`/admin`):** a paginated, read-only register of every consultation (20 per page) with SQL aggregate summary counts, student names and IDs, reasons, scheduled times and statuses. Non-admins are redirected; admins have no API or database write policy for other students' consultations.
 - **Roles in the database:** `profiles.role` is a Postgres enum (`student` | `admin`). A trigger creates every new user as a student and ignores role values in user metadata. There is no self-promotion path.
 - **Database migrations and RLS:** `20261218000000_init_mini_lms.sql` creates enums, tables, constraints, indexes, triggers, functions, least-privilege grants and Row Level Security policies; `20261218000100_pagination_counts_rules.sql` adds the admin aggregate-count and paged student-list functions, the database future-time trigger, the rate-limit table/function and the prefill index; `20261218000200_student_dashboard_counts.sql` adds the own-rows-only student dashboard count aggregate. Local seed data is included separately.
 - **REST API for consultations:** `GET` (paginated), `POST` and `PATCH` Route Handlers with Zod validation, consistent JSON errors, same-origin checks, JSON `Content-Type` + 16 KB body limits, per-user rate limiting and no-store headers. Server Actions are used only for the authentication flows.
@@ -293,7 +293,7 @@ The interface uses shadcn/ui (`radix-nova`) over Tailwind CSS v4, styled with th
 
 [`DESIGN.md`](DESIGN.md) is the single source of truth for the design system: brand direction, colour/typography/spacing tokens, component catalogue, page patterns, UX writing, accessibility, motion, responsive rules, review checklist and known deviations. This README and `docs/architecture.md` keep only cross-cutting summaries and link there.
 
-The brief notes styling is not a heavy deciding factor, so the implementation favours shadcn/ui primitives and a small, explicit token set over bespoke CSS. The "Contour Learning Hub" lockup and three-line mark are original demo artwork for this assessment, not the production Contour logo; no assets, copy or photography were copied or hot-linked from the production site.
+The brief notes styling is not a heavy deciding factor, so the implementation favours shadcn/ui primitives and a small, explicit token set over bespoke CSS. The official Contour logo artwork (horizontal lockup and standalone mark) is bundled locally from <https://www.contoureducation.com.au/> in its approved navy and cream tones, with source URLs and usage rules documented in `components/brand/logo.tsx` and `DESIGN.md`; it is never combined with a custom "Learning Hub" pill or hot-linked from the production CDN. "Contour Learning Hub" remains the product name in copy. No production photography or other remote assets are copied or hot-linked. The landing page links to the official Contour Education website from the header and footer.
 
 ---
 
@@ -307,6 +307,7 @@ The brief notes styling is not a heavy deciding factor, so the implementation fa
 | `pnpm lint` | ESLint over the repository. |
 | `pnpm typecheck` | Generate Next route types and run `tsc --noEmit`. |
 | `pnpm test` | Run the Vitest suite (16 unit files; the opt-in integration suite is skipped unless run via `test:integration`). |
+| `pnpm test:watch` | Run Vitest in watch mode while developing. |
 | `pnpm test:integration` | Run the opt-in PostgREST/Auth integration suite against the running local Supabase stack (refuses non-local URLs). |
 | `pnpm db:start` | Start the local Supabase stack (Docker). |
 | `pnpm db:stop` | Stop the local Supabase stack. |
@@ -438,7 +439,7 @@ lib/
 components/
   app/                                Sidebar + mobile navigation
   auth/                               Auth shell and forms
-  brand/                              Demo brand lockup
+  brand/                              Official Contour logo components (lockup + mark)
   consultations/                      Consultation card, booking form, pagination nav, status/date helpers
   ui/                                 shadcn/ui components
 supabase/

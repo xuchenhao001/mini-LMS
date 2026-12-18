@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
 
-import { BrandLogo } from "@/components/brand/logo";
+import { BrandLogo, ContourLogo } from "@/components/brand/logo";
 
 const PANEL_POINTS = [
   "Book a consultation in four fields.",
   "Mark it complete, reschedule it or cancel it.",
-  "Admins see every booking in a read-only view.",
+  "Keep every booking in one student dashboard.",
 ];
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
@@ -45,17 +45,14 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             />
 
             <div className="relative z-10">
-              <span className="inline-flex items-center gap-2 rounded-full bg-brand-lime px-3.5 py-1.5 text-xs font-bold tracking-[0.02em] text-brand-navy">
-                <span className="size-1.5 rounded-full bg-brand-navy" />
-                Contour Learning Hub
-              </span>
-              <h1 className="mt-7 max-w-[11ch] text-[2.65rem] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance xl:text-[3.15rem]">
+              <ContourLogo tone="cream" className="h-auto w-40" />
+              <p className="mt-7 max-w-[11ch] text-[2.65rem] leading-[1.02] font-extrabold tracking-[-0.045em] text-balance xl:text-[3.15rem]">
                 Your consultations,{" "}
                 <span className="highlight-block mt-1">in one place.</span>
-              </h1>
+              </p>
               <p className="mt-5 max-w-[34ch] text-base leading-relaxed text-brand-cream/80">
                 One simple space for Contour students to book and manage
-                consultations, and for admins to see every booking.
+                consultations.
               </p>
             </div>
 

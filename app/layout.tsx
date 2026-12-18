@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s | Contour Learning Hub",
   },
   description:
-    "Book, reschedule, complete or cancel Contour student consultations in one place, with a read-only admin view for the whole team.",
+    "Book, reschedule, complete or cancel Contour student consultations in one place.",
   applicationName: "Contour Learning Hub",
 };
 

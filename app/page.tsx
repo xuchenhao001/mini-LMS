@@ -12,20 +12,30 @@ import {
   SquareCheckBig,
 } from "lucide-react";
 
-import { BrandLogo, BrandMark } from "@/components/brand/logo";
+import { BrandLogo, ContourMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { ExternalLink } from "@/components/ui/external-link";
 import { getSessionUser } from "@/lib/auth/session";
+import { CONTOUR_EDUCATION_URL } from "@/lib/site";
 
 const HERO_POINTS = [
   "Four booking fields",
   "One student dashboard",
-  "Read-only admin register",
+  "Local time on every booking",
 ];
+
+const NAV_LINKS = [
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#manage-bookings", label: "Manage bookings" },
+];
+
+const NAV_LINK_CLASS =
+  "rounded-full px-4 py-2 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-cream hover:text-brand-navy focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none";
 
 const FEATURE_CARDS = [
   {
     id: "book-a-consultation",
-    step: "01",
+    tag: "01",
     icon: CalendarPlus,
     iconTile: "bg-brand-sky-soft text-brand-blue-ink",
     title: "Book a consultation",
@@ -45,7 +55,7 @@ const FEATURE_CARDS = [
   },
   {
     id: "manage-bookings",
-    step: "02",
+    tag: "02",
     icon: ListChecks,
     iconTile: "bg-brand-lime text-brand-navy",
     title: "Manage your schedule",
@@ -68,8 +78,8 @@ const FEATURE_CARDS = [
     ),
   },
   {
-    id: "admin-view",
-    step: "03",
+    id: "admin-register",
+    tag: "For admins",
     icon: ShieldCheck,
     iconTile: "bg-brand-sand text-brand-navy",
     title: "Review every booking",
@@ -112,19 +122,18 @@ export default async function HomePage() {
             aria-label="Landing page"
             className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-brand-line/70 bg-white/80 px-2 py-1.5 shadow-[0_14px_30px_-26px_rgba(12,49,102,0.45)] lg:flex"
           >
-            {[
-              { href: "#how-it-works", label: "How it works" },
-              { href: "#manage-bookings", label: "Manage bookings" },
-              { href: "#admin-view", label: "Admin view" },
-            ].map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="rounded-full px-4 py-2 text-sm font-semibold text-brand-muted transition-colors hover:bg-brand-cream hover:text-brand-navy focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-              >
+            {NAV_LINKS.map((link) => (
+              <a key={link.href} href={link.href} className={NAV_LINK_CLASS}>
                 {link.label}
               </a>
             ))}
+            <ExternalLink
+              href={CONTOUR_EDUCATION_URL}
+              srHint=" official website"
+              className={NAV_LINK_CLASS}
+            >
+              Contour Education
+            </ExternalLink>
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -187,7 +196,6 @@ export default async function HomePage() {
                 <p className="enter-rise enter-delay-2 mt-6 max-w-[35rem] text-[1.02rem] leading-relaxed text-brand-muted sm:text-[1.1rem]">
                   Book a consultation in four fields, then mark it complete,
                   reschedule it or cancel it from your student dashboard.
-                  Admins see every booking in a read-only view.
                 </p>
 
                 <div className="enter-rise enter-delay-3 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -256,7 +264,7 @@ export default async function HomePage() {
                 >
                   <div className="flex items-center justify-between gap-3 rounded-[1.35rem] bg-brand-cream/80 px-3.5 py-3">
                     <div className="flex items-center gap-2.5">
-                      <BrandMark className="size-8" />
+                      <ContourMark className="size-8" />
                       <div>
                         <p className="text-sm leading-none font-extrabold tracking-[-0.02em] text-brand-navy">
                           Your consultations
@@ -384,14 +392,14 @@ export default async function HomePage() {
 
                 <div className="absolute -bottom-6 -left-1 z-20 hidden w-[15.5rem] items-center gap-3 rounded-[1.4rem] border border-brand-line bg-white p-3.5 shadow-[0_26px_55px_-30px_rgba(12,49,102,0.5)] sm:flex lg:-left-7">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-navy text-brand-lime">
-                    <ShieldCheck className="size-5" aria-hidden="true" />
+                    <CalendarClock className="size-5" aria-hidden="true" />
                   </span>
                   <div>
                     <p className="text-xs leading-tight font-extrabold text-brand-navy">
-                      Admin register included
+                      Local time on every booking
                     </p>
                     <p className="mt-1 text-[0.68rem] leading-snug font-medium text-brand-muted">
-                      Every booking, read-only.
+                      Dates follow your timezone.
                     </p>
                   </div>
                 </div>
@@ -416,13 +424,13 @@ export default async function HomePage() {
                   id="how-heading"
                   className="mt-4 text-[2rem] leading-[1.04] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]"
                 >
-                  Three steps from booking to{" "}
-                  <span className="highlight-block">done.</span>
+                  Built for students.{" "}
+                  <span className="highlight-block">Read-only</span> for admins.
                 </h2>
               </div>
               <p className="max-w-sm text-[0.95rem] leading-relaxed text-brand-muted lg:pb-1.5">
-                Built for students to manage their own consultations, and for
-                the Contour team to see every booking without editing it.
+                Students book and manage their own consultations. The Contour
+                team sees every booking without editing it.
               </p>
             </div>
 
@@ -446,7 +454,7 @@ export default async function HomePage() {
                         />
                       </span>
                       <span className="text-xs font-extrabold tracking-[0.12em] text-brand-muted">
-                        {card.step}
+                        {card.tag}
                       </span>
                     </div>
 
@@ -477,39 +485,17 @@ export default async function HomePage() {
         {/* Closing call to action on the brand navy band. */}
         <section aria-labelledby="closing-heading" className="pb-6 sm:pb-10">
           <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
-            <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-navy px-6 py-10 text-brand-cream sm:px-10 sm:py-14 lg:grid lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12 lg:px-14 lg:py-16">
+            <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-navy px-6 py-10 text-brand-cream sm:px-10 sm:py-14 lg:px-14 lg:py-16">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-brand-blue/35 blur-2xl"
               />
-              <svg
+              <div
                 aria-hidden="true"
-                viewBox="0 0 420 300"
-                className="pointer-events-none absolute -right-10 bottom-[-3rem] hidden w-[28rem] opacity-80 lg:block"
-                fill="none"
-              >
-                <path
-                  d="M20 250C120 160 240 120 400 110"
-                  stroke="#dcff3f"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M50 290C150 200 270 160 430 150"
-                  stroke="#fff9f1"
-                  strokeOpacity="0.35"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M-10 212C100 120 230 80 380 72"
-                  stroke="#4d65ff"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                />
-              </svg>
+                className="pointer-events-none absolute -right-16 -bottom-32 size-80 rounded-full bg-brand-sky/10 blur-3xl"
+              />
 
-              <div className="relative z-10">
+              <div className="relative z-10 max-w-2xl">
                 <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-brand-lime">
                   Ready when you are
                 </p>
@@ -521,8 +507,6 @@ export default async function HomePage() {
                 </h2>
                 <p className="mt-5 max-w-[42ch] text-[0.98rem] leading-relaxed text-brand-cream/80">
                   Create a student account to book and manage consultations.
-                  Admin accounts are assigned by the Contour team and open a
-                  read-only register of every booking.
                 </p>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <Button
@@ -544,56 +528,10 @@ export default async function HomePage() {
                     <Link href="/login">Sign in</Link>
                   </Button>
                 </div>
-                <p className="mt-4 text-xs font-medium text-brand-cream/60">
-                  Already an admin? Sign in with your Contour admin account.
+                <p className="mt-4 max-w-md text-xs leading-relaxed font-medium text-brand-cream/85">
+                  Admin accounts are assigned by the Contour team. Admins sign
+                  in to review all consultations read-only.
                 </p>
-              </div>
-
-              <div className="relative z-10 mt-10 lg:mt-0 lg:justify-self-end">
-                <div className="w-full max-w-[22rem] rounded-[1.8rem] border border-white/12 bg-white/[0.07] p-5 backdrop-blur-sm lg:rotate-0">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-xs font-bold text-brand-lime">
-                      <ShieldCheck className="size-4" aria-hidden="true" />
-                      Admin preview
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-cream/10 px-2.5 py-1 text-[0.65rem] font-bold text-brand-cream">
-                      <LockKeyhole className="size-3" aria-hidden="true" />
-                      Read-only
-                    </span>
-                  </div>
-                  <div className="mt-4 space-y-2.5">
-                    {[
-                      { name: "Mia Chen", reason: "Maths Methods 1/2", status: "Scheduled", dot: "bg-brand-sky" },
-                      { name: "Leo Williams", reason: "UCAT decision-making", status: "Scheduled", dot: "bg-brand-sky" },
-                      { name: "Mia Chen", reason: "English Language", status: "Completed", dot: "bg-brand-lime" },
-                    ].map((row) => (
-                      <div
-                        key={`${row.name}-${row.reason}`}
-                        className="flex items-center gap-3 rounded-2xl bg-brand-cream/[0.07] px-3.5 py-3"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`size-2 shrink-0 rounded-full ${row.dot}`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-bold text-brand-cream">
-                            {row.name}
-                          </p>
-                          <p className="mt-0.5 truncate text-[0.68rem] text-brand-cream/85">
-                            {row.reason}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-[0.65rem] font-semibold text-brand-cream/75">
-                          {row.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="mt-4 text-[0.7rem] leading-relaxed text-brand-cream/85">
-                    A read-only register of every consultation across the
-                    system.
-                  </p>
-                </div>
               </div>
             </div>
           </div>
@@ -605,8 +543,8 @@ export default async function HomePage() {
           <div>
             <BrandLogo />
             <p className="mt-3 max-w-md text-sm leading-relaxed text-brand-muted">
-              Consultation booking and management for Contour students and
-              admins. A mini-LMS assessment project built with Next.js,
+              Consultation booking and management for Contour students. An
+              independent mini-LMS assessment project built with Next.js,
               Supabase and shadcn/ui.
             </p>
           </div>
@@ -635,9 +573,17 @@ export default async function HomePage() {
           </nav>
         </div>
         <div className="border-t border-brand-line/60">
-          <div className="mx-auto flex w-full max-w-7xl flex-col gap-1.5 px-5 py-4 text-xs font-medium text-brand-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <div className="mx-auto flex w-full max-w-7xl flex-col gap-1.5 px-5 py-4 text-xs font-medium text-brand-muted sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-8">
             <span>© 2026 Contour Learning Hub · Mini-LMS assessment</span>
-            <span>Not the production Contour Learning Portal.</span>
+            <span>
+              Not the official Contour Education portal.{" "}
+              <ExternalLink
+                href={CONTOUR_EDUCATION_URL}
+                className="rounded-sm font-semibold text-brand-navy underline decoration-brand-navy/30 underline-offset-4 transition-colors hover:text-brand-blue-ink hover:decoration-brand-blue-ink focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+              >
+                Visit the official Contour Education website
+              </ExternalLink>
+            </span>
           </div>
         </div>
       </footer>

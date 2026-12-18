@@ -78,6 +78,7 @@ The repository was concurrently updated by another session during the audit (pag
 - **Root cause:** `BrandLogo` overrode its accessible name with a mixed-case `aria-label` while the pill was styled `uppercase`, so the names did not match.
 - **Fix:** `components/brand/logo.tsx` — removed the overriding `aria-label`; the accessible name now comes from the visible `contour` + `Learning Hub` text plus an `sr-only` “ home”; the pill no longer applies CSS `uppercase` (renders “Learning Hub”). Hover/focus styling unchanged.
 - **Retest:** Lighthouse `label-content-name-mismatch` gone; landing desktop/mobile and login at Accessibility 100. Accessible name verified as “contour Learning Hub home”.
+- **Superseded (2026-12-19):** the custom pill lockup was replaced by the official Contour logo artwork (local vector components with navy/cream variants and accessible home link name “Contour home”). See `DESIGN.md` §2.4 and §4.1.
 
 ### ERR-05 — Check-email panel told users to retry sign-up without offering a link
 - **Story:** US-AUTH-04 · **Severity:** Low (UX / dead-end copy)

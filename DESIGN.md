@@ -23,7 +23,7 @@ This is the single design reference for the Contour Learning Hub mini-LMS. It co
 
 **Scope**
 
-The product is a consultation booking and management mini-LMS for Contour Education students, plus a read-only admin register. It is not an official Contour marketing site and does not use production Contour assets.
+The product is a consultation booking and management mini-LMS for Contour Education students, plus a read-only admin register. It is not an official Contour marketing site or the production portal. The official Contour logo artwork is bundled locally under the rules in Section 2.4; production photography and other remote assets are not used.
 
 ---
 
@@ -40,7 +40,7 @@ The product is a consultation booking and management mini-LMS for Contour Educat
 
 | Surface | Routes | Expression | Permitted devices |
 | --- | --- | --- | --- |
-| **Public** | `/`, 404 | Expressive and editorial | Large display headline, sky highlight block, subtle grid ground, live product preview, lime accent pill, navy closing band with contour-line artwork, one-time entrance motion |
+| **Public** | `/`, 404 | Expressive and editorial | Large display headline, sky highlight block, subtle grid ground, live product preview, lime accent pill, navy closing band with soft blue/sky blur lighting, one-time entrance motion |
 | **Auth** | `/login`, `/signup` | Brand-led and reassuring | Split cream page with navy narrative panel, highlight headline, capability checklist, white form card, soft blurred decorative shapes |
 | **Workspace** | `/dashboard`, `/consultations/new`, `/admin`, loading/error | Calm and utilitarian | Cream canvas, white hairline cards, navy sidebar/nav, soft-blue/lime/sand status tints, dialogs, data table; no decorative grids, no marketing headline scale |
 
@@ -57,9 +57,9 @@ All surfaces use the same palette, Manrope type system, pill buttons, field styl
 
 ### 2.4 Brand mark and asset rules
 
-- The **Contour Learning Hub** wordmark pairs the lowercase `contour` wordmark with a small `Learning Hub` pill. The mark is an original three-line contour motif on a navy rounded square.
-- The mark is demo artwork, not a copy of Contour's production logo. Do not copy, redraw or hot-link production Contour assets or photography.
-- Approved artwork lives in `components/brand/logo.tsx` and `app/icon.svg`. The only other custom SVG is the decorative contour-line illustration in the landing closing band.
+- The official **Contour** logo is the horizontal artwork pairing the circular mark with the lowercase `contour` wordmark: navy `#0C3166` (`190×34`) on light grounds and cream `#FFF9F1` (`207×36`) on navy grounds. The favicon is the official circular mark alone.
+- The artwork is bundled locally in `components/brand/logo.tsx` and `app/icon.svg` from the official site assets. Never hot-link the production CDN, redraw the mark, recolour outside the two approved tones, stretch, outline, rotate, or combine the logo with an added pill or label. The exact source URLs and retrieval date are recorded in the component comment.
+- **Contour Learning Hub** is the product name used in copy, headings, metadata and the footer; it is not part of the logo lockup.
 - Product imagery is real interface markup: status chips, date tiles, metric cards and the dashboard preview. No emoji are used as icons.
 - The bypass/error/404 pages use Lucide icons, not the brand mark as illustration.
 
@@ -95,7 +95,7 @@ Tokens live in `app/globals.css` (`:root` + `@theme inline`). Tailwind classes a
 | Token | Value | Tailwind examples | Used for |
 | --- | --- | --- | --- |
 | `--color-brand-navy` | `#0c3166` | `bg-brand-navy`, `text-brand-navy` | Ink, dark panels, active navigation, sidebar accents |
-| `--color-brand-blue` | `#4d65ff` | `border-brand-blue`, `bg-brand-blue/35` | Focus borders, decorative blobs, closing artwork, non-text accent |
+| `--color-brand-blue` | `#4d65ff` | `border-brand-blue`, `bg-brand-blue/35` | Focus borders, decorative blobs, non-text accent |
 | `--color-brand-blue-ink` | `#2b45d9` | `text-brand-blue-ink` | Small blue text, links, eye-brow labels and icons on light grounds |
 | `--color-brand-lime` | `#dcff3f` | `bg-brand-lime`, `text-brand-lime` (on navy only) | Primary action, completed tint, active-nav icon/dot, positive emphasis |
 | `--color-brand-sky` | `#bdd8ff` | `bg-brand-sky`, `bg-brand-sky/40` | Headline highlight block, decorative shapes, feature accent |
@@ -235,23 +235,22 @@ Measured contrast ratios for the pairs that matter most:
   | 404 / error | `Compass`, `AlertTriangle` |
   | Success / loading / info / error feedback | Sonner-provided `CircleCheckIcon`, `Loader2Icon`, `InfoIcon`, `TriangleAlertIcon`, `OctagonXIcon` |
 
-- **Imagery:** there are no photographs. Product visuals are live HTML mockups of the dashboard/preview (landing hero, closing band), built from the same tokens and date/status patterns as the real app. They are labelled as previews for assistive technology and never presented as live user data.
-- **Decorative brand artwork:** the landing hero uses `.hero-grid-lines` and soft blurred sky/lime blobs; the closing band uses a three-path contour-line SVG in lime, cream and blue. These are decorative (`aria-hidden`) and confined to public/auth surfaces. Auth pages use soft blurred sky/lime/blue shapes.
+- **Imagery:** there are no photographs. Product visuals are live HTML mockups of the dashboard preview (landing hero), built from the same tokens and date/status patterns as the real app. It is labelled as a preview for assistive technology and never presented as live user data.
+- **Decorative brand artwork:** the landing hero uses `.hero-grid-lines` and soft blurred sky/lime blobs; the closing band uses soft blue/sky blur shapes only. These are decorative (`aria-hidden`) and confined to public/auth surfaces. Auth pages use soft blurred sky/lime/blue shapes. Do not invent faux contour-line motifs alongside the official logo.
 
 ### 3.6 Motion
 
 - **Principle:** motion clarifies entrance, state and cause/effect; it never performs, loops for attention or blocks interaction. All motion respects `prefers-reduced-motion`.
 - **Durations and easing:**
-  - Controls/links/cards: `transition-colors` or `transition-all duration-200`; feature cards `duration-300`; brand-mark hover rotation `duration-300`.
+  - Controls/links/cards: `transition-colors` or `transition-all duration-200`; feature cards `duration-300`.
   - Hero/card entrance: `.enter-rise` — 720ms `cubic-bezier(0.22, 1, 0.36, 1) both`, staggered with `.enter-delay-1` (90ms), `.enter-delay-2` (180ms), `.enter-delay-3` (280ms).
   - Dialog/sheet/toast transitions come from shadcn/Radix + `tw-animate-css` presets; do not replace them with custom keyframes.
 - **Allowed interactions:**
   - Buttons step on hover by colour/border change and press with a 1px translate (`active:translate-y-px` in the Button primitive). Links and nav items change background/underline; no tilt.
   - Linked feature cards lift `-translate-y-0.5` and deepen their shadow; their short accent bar grows from `w-10` to `w-16` over 300ms. Consultation cards deepen shadow on hover without moving controls.
-  - Brand mark rotates `-3deg` on logo hover.
   - Hero/landing entrance plays once on load. No scroll-triggered reveals.
 - **Disallowed:** parallax, scroll-jacking, marquees, auto-rotating carousels, looping countdowns, bouncing/pulsing attention loops, hover tilt, animated gradients.
-- **Reduced motion:** `app/globals.css` disables `.enter-rise` and `.float-soft` animations and shortens transitions/animations to near-zero while preserving focus/hover state changes. Functionality and information must never depend on animation. (`.float-soft` is currently an unused legacy utility; see Section 10.)
+- **Reduced motion:** `app/globals.css` disables the `.enter-rise` animation and shortens transitions/animations to near-zero while preserving focus/hover state changes. Functionality and information must never depend on animation.
 
 ---
 
@@ -261,9 +260,10 @@ Primitives live in `components/ui` and are built on shadcn/ui (`radix-nova` styl
 
 ### 4.1 Brand lockup (`components/brand/logo.tsx`)
 
-- `BrandMark`: a navy rounded square with three staggered contour strokes (lime, cream, sky) on light grounds; `tone="cream"` inverses for dark grounds. Used at 36px next to the wordmark, 32px inside the preview shell, and standalone at 32px in the app shell.
-- `BrandLogo`: mark + lowercase `contour` wordmark + optional `Learning Hub` pill (`showLabel`, hidden below `sm` in the landing header). Default tone is navy for light grounds. Links to `/` and has an accessible name.
-- Do not stretch, recolour, outline or rotate the mark beyond the subtle logo-hover rotation. Do not place the lockup over photography.
+- `ContourLogo`: the official horizontal lockup with `tone="navy" | "cream"`, exact official vector geometry and aspect ratio. Renders decoratively (`aria-hidden`) and scales with `h-auto`; default placement width is `w-32 sm:w-36 lg:w-40`.
+- `ContourMark`: the official circular mark without the wordmark, fixed navy, used at 32px in the dashboard preview and as the source for `app/icon.svg`.
+- `BrandLogo`: fixed home link (`/`) wrapping the navy `ContourLogo`, with `aria-label="Contour home"` and a 44px minimum hit area. Used in the landing header/footer, auth header, 404 header and workspace header/sidebar. It takes no props and never adds a `Learning Hub` pill; the auth narrative panel places the cream `ContourLogo` directly on navy.
+- Keep clear space around the logo, use navy on light grounds and cream on navy only, and never stretch, recolour, outline or rotate the artwork. Do not place the lockup over photography.
 
 ### 4.2 Buttons and links (`components/ui/button.tsx`)
 
@@ -341,11 +341,11 @@ The primary workspace object. Each card is a white rounded card (`rounded-[1.75r
 
 ### 4.8 App shell and navigation (`components/app/app-nav.tsx`, `app/(app)/layout.tsx`)
 
-- **Desktop sidebar (`lg+`):** sticky, full viewport height, 272px wide, white/75 surface with a right hairline (`border-brand-line/80`), `px-5 py-6`. Top: `BrandLogo showLabel={false}`. Navigation groups have 11px bold uppercase labels with wide tracking ("Workspace", "Administration"); links are rounded pills (`rounded-2xl px-4 py-3`, 14px semibold, gap-3) with an icon. Default links are muted with hover sand fill and navy text. Active links are navy fills with white text, lime icon and a lime dot at the right, plus `aria-current="page"`. Admin users get an "Administration" group with a single "All consultations" link (`ShieldCheck`).
+- **Desktop sidebar (`lg+`):** sticky, full viewport height, 272px wide, white/75 surface with a right hairline (`border-brand-line/80`), `px-5 py-6`. Top: full navy `BrandLogo`. Navigation groups have 11px bold uppercase labels with wide tracking ("Workspace", "Administration"); links are rounded pills (`rounded-2xl px-4 py-3`, 14px semibold, gap-3) with an icon. Default links are muted with hover sand fill and navy text. Active links are navy fills with white text, lime icon and a lime dot at the right, plus `aria-current="page"`. Admin users get an "Administration" group with a single "All consultations" link (`ShieldCheck`).
 - **User card (sidebar bottom and Sheet bottom):** rounded ~`1.35rem`, sand-tinted (`bg-brand-sand/55`), hairline border. Avatar is a 40px navy rounded tile (`rounded-2xl`) with the first email letter in lime. Email is truncated with a `title`; role badge is white with navy text/ring for Student, or navy with lime text for Admin. Sign-out is a full-width outline button with `LogOut` icon and "Signing out…" pending state.
-- **Mobile header (`<lg`):** sticky cream bar with bottom hairline, `px-4 py-3` (`sm:px-6`), brand lockup without the label, and a 40px outline icon button with `Menu` and `aria-label="Open navigation menu"`. Opening it presents a left `Sheet` (`w-[19rem]`, cream ground, `p-5`) containing the same `SidebarContent`; an accessible title/description are screen-reader-only. Selecting a link closes the sheet.
+- **Mobile header (`<lg`):** sticky cream bar with bottom hairline, `px-4 py-2.5` (`sm:px-6`), full navy brand lockup, and a 40px outline icon button with `Menu` and `aria-label="Open navigation menu"`. Opening it presents a left `Sheet` (`w-[19rem]`, cream ground, `p-5`) containing the same `SidebarContent`; an accessible title and role-aware description are screen-reader-only (students hear dashboard/booking form, admins also hear all consultations). Selecting a link closes the sheet.
 - **Main column:** fluid; content is centered at `max-w-5xl` with responsive gutters. A thin footer below content shows "Contour Learning Hub · Consultation management" and "Next.js + Supabase" in 12px muted text inside the content width.
-- **Workspace page header pattern:** small white pill with lime dot and context label ("Student dashboard", "Admin view", or on booking pages a back link + "New booking" pill), page H1, supporting paragraph (max ~2xl), optional primary lime button on the right (`sm` row, stacked on mobile) and/or a read-only indicator.
+- **Workspace page header pattern:** small white pill with lime dot and context label ("Student dashboard", "Admin register", or on booking pages a back link + "New booking" pill), page H1, supporting paragraph (max ~2xl), optional primary lime button on the right (`sm` row, stacked on mobile) and/or a read-only indicator.
 
 ### 4.9 Admin register table (`app/(app)/admin/page.tsx`, `components/ui/table.tsx`)
 
@@ -357,7 +357,7 @@ The primary workspace object. Each card is a white rounded card (`rounded-[1.75r
 ### 4.10 Feedback and system states
 
 - **Toasts (Sonner):** mounted once at the root in `app/layout.tsx`, `position="top-right"`, `richColors`, `closeButton`, light theme, custom icons. Use for successful mutations and for failures that are not attached to a single field. Exact copy is in Section 6.
-- **Empty states:** centered inside a rounded dashed-border card (`rounded-[1.9rem] border-dashed border-brand-navy/20 bg-white/70`, generous vertical padding), with a 64px soft-blue icon tile (`CalendarDays` for the student dashboard), a 20px extrabold heading, 15px muted explanation, and one primary lime button ("Book your first consultation" on the student dashboard). The admin register empty state sits inside the register card with a sand calendar tile, heading "No consultations in the system yet" and a short explanatory line; it has no action button because the admin view is read-only.
+- **Empty states:** centered inside a rounded dashed-border card (`rounded-[1.9rem] border-dashed border-brand-navy/20 bg-white/70`, generous vertical padding), with a 64px soft-blue icon tile (`CalendarDays` for the student dashboard), a 20px extrabold heading, 15px muted explanation, and one primary lime button ("Book your first consultation" on the student dashboard). The admin register empty state sits inside the register card with a sand calendar tile, heading "No consultations in the system yet" and a short explanatory line; it has no action button because the admin register is read-only.
 - **Loading (`app/(app)/loading.tsx`):** `Skeleton` blocks shaped like the page header, three metric cards and card rows, using sand fills and the app's radius scale. The wrapper carries `role="status"`, `aria-label="Loading page"` and screen-reader-only "Loading your workspace…". Skeletons match the final layout closely enough to avoid dramatic layout shift.
 - **Error boundary (`app/(app)/error.tsx`):** white rounded card with a destructive-tinted `AlertTriangle` tile, heading "Something went wrong loading this page", a short explanation asking the user to retry and check that Supabase/env is running, and a lime "Try again" button wired to `reset()`. Keep this failure copy generic; never expose database or stack details to users.
 - **Field errors vs top-level errors:** field validation always appears beneath the field and receives focus. Top-level form failures use the alert box pattern from Section 4.3. API failures that do not map to a field use toasts on mutation, or the alert box on the booking form.
@@ -367,9 +367,9 @@ The primary workspace object. Each card is a white rounded card (`rounded-[1.75r
 ### 4.11 Auth shell and forms (`components/auth/*`, `app/(auth)/*`)
 
 - **Shell (`AuthShell`):** cream page with decorative blurred circles (sky/45 top-right, lime/25 bottom-left, `aria-hidden`), header (`max-w-6xl`) containing `BrandLogo` and a quiet "Back to home" link with `ArrowLeft`. Main is a centered `max-w-6xl` grid: `1.02fr / 0.98fr` at `lg` with 40px gap, otherwise single column.
-- **Narrative panel (`lg+` only):** navy card (`rounded-[2.25rem]`, `p-10`, `xl:p-12`), decorative blue blurred blobs, lime pill "Contour Learning Hub" with navy dot, H1 "Your consultations, in one place." with the final phrase in `.highlight-block` (white/navy ink), supporting copy, a translucent checklist card ("WHAT YOU CAN DO" in 12px lime uppercase bold with lime check circles): three bullet points, and the small reasoning line "A mini-LMS built with Next.js and Supabase." anchored near the bottom. On smaller screens this panel is hidden and the form card leads.
-- **Form card:** white `rounded-[2rem]` card, `border-brand-line/80`, `p-6` → `sm:p-8` → `lg:p-9`, large auth shadow. Top: blue-ink 14px eyebrow ("Welcome back" / "Get started"), H2 at auth-card scale, supportive sub-line. Fields follow Section 4.3 with cream/40 fill. Errors: rounded destructive alert box at top when the action returns a top-level error, plus field errors under inputs and focus on the first invalid field. Submit button is a full-width `lg` (h-12) primary with spinner/label swap (`Signing in…` + `LogIn`; `Creating account…` + `UserPlus`). Bottom: centered 14px muted prompt with a blue-ink bold underlined link to the alternate auth page.
-- **Sign-up confirmation state:** when Supabase requires email confirmation (`?status=check-email`), the right column shows a white rounded card with a 56px `MailCheck` tile, H2 "Check your inbox", explanatory copy, a full-width primary "Go to sign in" link, and a secondary "Create the account again" link back to `/signup` for a wrong address. Local development disables confirmations and returns a session immediately.
+- **Narrative panel (`lg+` only):** navy card (`rounded-[2.25rem]`, `p-10`, `xl:p-12`), decorative blue blurred blobs, the official cream `ContourLogo` at top, a display paragraph "Your consultations, in one place." with the final phrase in `.highlight-block` (white/navy ink), student-focused supporting copy, a translucent checklist card ("WHAT YOU CAN DO" in 12px lime uppercase bold with lime check circles): three student bullet points, and the small reasoning line "A mini-LMS built with Next.js and Supabase." anchored near the bottom. On smaller screens this panel is hidden and the form card leads. The panel headline is intentionally a paragraph, not a heading, so the form title remains the page's single `h1` at every breakpoint.
+- **Form card:** white `rounded-[2rem]` card, `border-brand-line/80`, `p-6` → `sm:p-8` → `lg:p-9`, large auth shadow. Top: blue-ink 14px eyebrow ("Welcome back" / "Get started"), the page `h1` at auth-card scale, supportive sub-line. Fields follow Section 4.3 with cream/40 fill. Errors: rounded destructive alert box at top when the action returns a top-level error, plus field errors under inputs and focus on the first invalid field. Submit button is a full-width `lg` (h-12) primary with spinner/label swap (`Signing in…` + `LogIn`; `Creating account…` + `UserPlus`). Bottom: centered 14px muted prompt with a blue-ink bold underlined link to the alternate auth page.
+- **Sign-up confirmation state:** when Supabase requires email confirmation (`?status=check-email`), the right column shows a white rounded card with a 56px `MailCheck` tile, `h1` "Check your inbox", explanatory copy, a full-width primary "Go to sign in" link, and a secondary "Create the account again" link back to `/signup` for a wrong address. Local development disables confirmations and returns a session immediately.
 - **Login error state:** `/login?error=confirmation` shows the generic confirmation-link failure alert at the top of the form; never echo raw URL parameters or auth error details.
 
 ---
@@ -380,17 +380,17 @@ The primary workspace object. Each card is a white rounded card (`rounded-[1.75r
 
 The landing page is a compact product overview, not a second marketing site. It has four parts:
 
-1. **Sticky header (76px, cream, bottom hairline):** left `BrandLogo`; centered white/80 pill nav cluster at `lg+` ("How it works", "Manage bookings", "Admin view") with anchor links to the feature cards; right "Sign in" text link (from `sm`) and lime "Create account" button (`sm`, arrow icon hidden below `sm`). A skip link to `#main-content` is the first focusable element and appears as a lime pill at the top-left on focus.
+1. **Sticky header (76px, cream, bottom hairline):** left official navy `BrandLogo`; centered white/80 pill nav cluster at `lg+` with in-page anchors "How it works" and "Manage bookings" plus the external "Contour Education" link (official website, same tab, external-link icon); right "Sign in" text link (from `sm`) and lime "Create account" button (`sm`, arrow icon hidden below `sm`). The old "Admin view" anchor tab has been removed. A skip link to `#main-content` is the first focusable element and appears as a lime pill at the top-left on focus.
 2. **Hero (cream ground, decorative grid + sky/lime blobs, top padding 40–80px, bottom 80px, minimum `calc(100svh - 77px)` at `lg`):** two-column grid at `lg` (`1.04fr / 0.96fr`, 40–64px gap).
-   - Left: white pill with lime dot + "Contour Learning Hub"; display H1 "Consultation booking for Contour students." where "students." sits in `.highlight-block whitespace-nowrap`; 1.02–1.1rem muted lead describing the four-field booking flow and read-only admin view; CTA row (full-width stacked below `sm`): lime "Create account" with `ArrowRight` + outlined white "Sign in"; three check points with lime check circles ("Four booking fields", "One student dashboard", "Read-only admin register").
-   - Right: product preview. A `role="img"` labelled live HTML dashboard mock sits on layered decorative sky rounded shape and lime circle: top bar with mark, "Your consultations / Student dashboard", "MC" avatar; a three-tile summary row (Scheduled 2 navy tile, Completed 1 sand tile, New booking 1 lime tile); a soft-blue featured consultation block with white date tile (24 / DEC), "Consultation for Mia Chen", reason, scheduled-information line, "Mark complete" and "Reschedule" chips, and a white "Scheduled" badge; a completed white row with lime title, name, "Completed" badge and truncated reason; floating navy pill top-right "Consultation management" with lime dot; floating white "Admin register included / Every booking, read-only." callout at bottom-left with navy tile and lime `ShieldCheck`. Decorative preview tiles are spans/divs, not focusable controls.
-3. **How it works (cream, `py-20`–`py-28`, `scroll-mt-24`):** centered headline row (left: blue-ink pill "How it works" + H2 "Three steps from booking to done." with "done." in `.highlight-block`; right: a short supporting line, bottom-aligned at `lg`). Three equal white cards (`rounded-[2rem]`, `p-6 sm:p-7`, hairline border, resting shadow, hover lift + deeper shadow) on a 1-column → 3-column (`md`) grid:
+   - Left: white pill with lime dot + "Contour Learning Hub"; display H1 "Consultation booking for Contour students." where "students." sits in `.highlight-block whitespace-nowrap`; 1.02–1.1rem muted student-focused lead describing the four-field booking flow, dashboard management and no admin copy; CTA row (full-width stacked below `sm`): lime "Create account" with `ArrowRight` + outlined white "Sign in"; three check points with lime check circles ("Four booking fields", "One student dashboard", "Local time on every booking").
+   - Right: product preview. A `role="img"` labelled live HTML dashboard mock sits on layered decorative sky rounded shape and lime circle: top bar with the official mark, "Your consultations / Student dashboard", "MC" avatar; a three-tile summary row (Scheduled 2 navy tile, Completed 1 sand tile, New booking 1 lime tile); a soft-blue featured consultation block with white date tile (24 / DEC), "Consultation for Mia Chen", reason, scheduled-information line, "Mark complete" and "Reschedule" chips, and a white "Scheduled" badge; a completed white row with lime title, name, "Completed" badge and truncated reason; floating navy pill top-right "Consultation management" with lime dot; floating white "Local time on every booking / Dates follow your timezone." callout at bottom-left with navy tile and lime `CalendarClock`. Decorative preview tiles are spans/divs, not focusable controls.
+3. **How it works (cream, `py-20`–`py-28`, `scroll-mt-24`):** centered headline row (left: blue-ink pill "How it works" + H2 "Built for students. Read-only for admins." with "Read-only" in `.highlight-block`; right: a short supporting line, bottom-aligned at `lg`). Three equal white cards (`rounded-[2rem]`, `p-6 sm:p-7`, hairline border, resting shadow, hover lift + deeper shadow) on a 1-column → 3-column (`md`) grid:
    - **01 Book a consultation** (sky-soft icon tile `CalendarPlus`; body describes the four fields; footer chips: First name, Last name, Reason, Date & time; blue accent bar).
    - **02 Manage your schedule** (lime icon tile `ListChecks`; body describes complete/incomplete, reschedule, cancel; footer chips styled like the real statuses: Scheduled, Completed, Cancelled, Incomplete; lime accent bar).
-   - **03 Review every booking** (sand icon tile `ShieldCheck`; body describes the read-only admin register and database roles; footer chips: Admin role, All students, No edits; sky accent bar).
-   - Each card shows its step number in muted 12px extrabold tracking at the top-right; the accent bar grows on hover.
-4. **Closing CTA (cream wrapper with bottom padding):** navy rounded panel (`rounded-[2.5rem]`, `px-6 py-10` → `sm:px-10 sm:py-14` → `lg:px-14 lg:py-16`, two columns at `lg` 1.15fr/0.85fr, overflow hidden) with decorative blue blur and three-path contour SVG at bottom-right (hidden on mobile). Left: translucent pill "Ready when you are" in lime text, H2 "Book your next consultation in four fields." max 16ch, cream/80 supporting copy, lime "Create account" + outlined-on-navy "Sign in" buttons, 12px cream/60 admin hint. Right: translucent bordered admin preview card ("Admin preview" with lime `ShieldCheck`, "Read-only" pill with `LockKeyhole`, three sample rows with coloured dots, statuses and a footnote "A read-only register of every consultation across the system.").
-5. **Footer (cream with top hairline):** top row brand lockup + product description + footer nav (How it works anchor, Sign in, Create account); bottom row separated by hairline with "© 2026 Contour Learning Hub · Mini-LMS assessment" and "Not the production Contour Learning Portal." 12px muted text.
+   - **For admins — Review every booking** (`id="admin-register"`; sand icon tile `ShieldCheck`; body describes the read-only admin register and database roles; footer chips: Admin role, All students, No edits; sky accent bar). Cards 01/02 are student steps; the admin card is tagged "For admins" rather than numbered as step 03.
+   - Each card shows its step number or role tag in muted 12px extrabold tracking at the top-right; the accent bar grows on hover.
+4. **Closing CTA (cream wrapper with bottom padding):** single-column navy rounded panel (`rounded-[2.5rem]`, `px-6 py-10` → `sm:px-10 sm:py-14` → `lg:px-14 lg:py-16`, `max-w-2xl` content, overflow hidden) with decorative blue/sky blur only — no admin preview card and no fake contour-line SVG. Content: translucent pill "Ready when you are" in lime text, H2 "Book your next consultation in four fields." max 16ch, cream/80 student supporting copy, lime "Create account" + outlined-on-navy "Sign in" buttons, and a quiet cream/85 admin note ("Admin accounts are assigned by the Contour team. Admins sign in to review all consultations read-only.").
+5. **Footer (cream with top hairline):** top row official navy `BrandLogo` + student-focused independent-project description + footer nav (How it works anchor, Sign in, Create account); bottom row separated by hairline with "© 2026 Contour Learning Hub · Mini-LMS assessment" and "Not the official Contour Education portal." followed by a same-tab external link "Visit the official Contour Education website".
 
 ### 5.2 Auth pages (`/login`, `/signup`)
 
@@ -421,7 +421,7 @@ On submit, the client validates required fields, future datetime and converts lo
 
 Admin-only page inside the workspace shell. The page itself calls `requireAdmin()`; non-admins redirect to `/dashboard`; RLS remains the final gate.
 
-1. **Header:** dot/context pill "Admin view" with `ShieldCheck`, H1 "All consultations", explanatory line about the read-only register, and a navy read-only pill ("Read-only access" with lime `LockKeyhole`) aligned at the right from `sm` (self-start on mobile).
+1. **Header:** dot/context pill "Admin register" with `ShieldCheck`, H1 "All consultations", explanatory line about the read-only register, and a navy read-only pill ("Read-only access" with lime `LockKeyhole`) aligned at the right from `sm` (self-start on mobile).
 2. **Metrics:** four admin metric cards in a 2-column grid at base and 4-column at `lg`.
 3. **Register card:** table pattern from Section 4.9 with its empty state when there are no rows. There are no action buttons, no book action, no links to mutate records.
 
@@ -466,17 +466,17 @@ Admin-only page inside the workspace shell. The page itself calls `requireAdmin(
 | **Keep consultation** | Dismiss the cancel confirmation without changes | No, Go back, Close |
 | **Scheduled / Completed / Cancelled** | Exact status labels and badge copy (sentence case) | Pending, Done, Canceled (US spelling), Closed |
 | **Student / Admin** | Role labels (sentence case in body, badge copy as written) | User, Member, Staff, Client |
-| **Admin register / All consultations** | The admin read-only list; page title "All consultations", table title "Consultation register" | Admin panel, Dashboard, Records, Log |
+| **Admin register / All consultations** | The admin read-only list; page title and sidebar destination "All consultations", context pill "Admin register", table title "Consultation register" | Admin view, Admin panel, Dashboard, Records, Log |
 | **Read-only** | No edits, reschedules or cancellations available | View-only, Locked, Disabled |
 | **Local time** | The viewer's browser timezone | System time, Server time, UTC (never expose UTC to users) |
 
 ### 6.3 Headings, labels and buttons
 
 - Headings name the object or screen in sentence case: "Your consultations", "Book a consultation", "All consultations", "Consultation details", "No consultations booked yet".
-- Public hero H1: category + audience, "Consultation booking for Contour students." Auth panel H1: benefit-led and human, "Your consultations, in one place."
+- Public hero H1: category + audience, "Consultation booking for Contour students." Auth form/page H1: benefit-led and human; the navy panel's "Your consultations, in one place." is display copy rather than a heading, so each auth page keeps one visible `h1` on every breakpoint.
 - Buttons are **verb + object** (1–4 words), title case only for proper nouns: `Create account`, `Sign in`, `Sign out`, `Book consultation`, `Book your first consultation`, `Mark complete`, `Mark incomplete`, `Reschedule`, `Cancel`, `Save new time`, `Keep current time`, `Cancel consultation`, `Keep consultation`, `Back to dashboard`, `Go to home`, `Try again`.
 - Labels are nouns naming the data: "First name", "Last name", "Reason for consultation", "Date and time", "New date and time", "Email address", "Password", "Confirm password". Never use questions or placeholder-only labels.
-- Link text names its destination or action ("Create an account", "Sign in", "Back to home", "Back to dashboard"). Never "Click here" or "Learn more".
+- Link text names its destination or action ("Create an account", "Sign in", "Back to home", "Back to dashboard", "Contour Education"). Never "Click here" or "Learn more". External links add an `ExternalLink` icon (`aria-hidden`) and open in the same tab; do not force new tabs.
 
 ### 6.4 Standard messages
 
@@ -520,8 +520,8 @@ Target: **WCAG 2.2 AA** for all surfaces.
 
 - Every page has one main landmark, a logical heading outline (one `h1` then descending `h2`/`h3` without skipped levels) and labelled navigation regions (`aria-label` on landing/footer/sidebar navs).
 - Public landing pages include a "Skip to main content" link as the first focusable element; it becomes a visible lime pill at the top-left on focus.
-- Decorative layers (blurred blobs, grid overlay, contour SVG, mock-preview internals) are hidden from assistive technology (`aria-hidden`, `role="img"` with a concise label on the preview composite). Preview mockups use non-interactive elements (spans/divs), never fake buttons or links.
-- Current page navigation uses `aria-current="page"`. The mobile Sheet has an accessible title and description. External/icon-only controls carry explicit labels.
+- Decorative layers (blurred blobs, grid overlay, mock-preview internals) are hidden from assistive technology (`aria-hidden`, `role="img"` with a concise label on the preview composite). Preview mockups use non-interactive elements (spans/divs), never fake buttons or links. Official logo SVGs are `aria-hidden`; the wrapping home link carries the accessible name "Contour home".
+- Current page navigation uses `aria-current="page"`. The mobile Sheet has an accessible, role-aware description. External/icon-only controls carry explicit labels. External links use the shared `ExternalLink` component, open in the same tab and show a decorative external-link icon plus optional screen-reader context. Official Contour URLs live in `lib/site.ts`.
 
 ### 7.2 Keyboard and focus
 
@@ -578,10 +578,11 @@ Target: **WCAG 2.2 AA** for all surfaces.
 
 | Area | Base (<640) | `sm` (≥640) | `md` (≥768) | `lg` (≥1024) | `xl` (≥1280) |
 | --- | --- | --- | --- | --- | --- |
-| Landing header | Logo + lime "Create account" (no arrow); pill nav hidden; "Sign in" hidden | Shows "Sign in"; CTA padding/arrow return | — | Centered pill nav appears; hero becomes split | — |
-| Landing hero | Stacked; H1 2.65rem; preview below text with compact padding; target `lg` min-height does not apply | H1 3.65rem; preview padding expands; floating admin card appears | — | Two columns; H1 4.15rem; hero fills viewport (`min-h-[calc(100svh-77px)]`) | H1 4.65rem; larger gap |
+| Landing header | Official navy logo + lime "Create account" (no arrow); pill nav hidden; "Sign in" hidden | Shows "Sign in"; CTA padding/arrow return | — | Centered pill nav appears ("How it works", "Manage bookings", "Contour Education"); hero becomes split | — |
+| Landing hero | Stacked; H1 2.65rem; preview below text with compact padding; target `lg` min-height does not apply | H1 3.65rem; preview padding expands; floating local-time card appears | — | Two columns; H1 4.15rem; hero fills viewport (`min-h-[calc(100svh-77px)]`) | H1 4.65rem; larger gap |
 | Feature cards | 1 column | — | 3 columns | — | — |
-| Auth | Single column; narrative panel hidden; form card leads | Larger card padding/type | — | Split shell; navy narrative panel visible | Panel title scales to 3.15rem |
+| Landing closing CTA | Single column, navy panel, full-width CTAs | Larger padding/wider copy column | — | Single column remains, max-w-2xl content | — |
+| Auth | Single column; narrative panel hidden; form card leads with the page `h1` | Larger card padding/type | — | Split shell; navy narrative panel visible with cream logo; form `h1` remains the only page heading | Panel display copy scales to 3.15rem |
 | Workspace shell | Sticky top bar + Sheet menu; sidebar hidden | Header gutters widen | — | 272px sticky sidebar; top bar hidden |
 | Workspace H1 | 2.1rem | 2.6rem | — | — | — |
 | Student metrics | 1 column | 3 columns | — | — | — |
@@ -615,7 +616,7 @@ Target: **WCAG 2.2 AA** for all surfaces.
 | --- | --- | --- |
 | `app/globals.css` | Tokens, base layer, shared utilities (`.highlight-block`, `.hero-grid-lines`), keyframes and reduced-motion handling | Add tokens here first; never define page-specific CSS in components unless unavoidable |
 | `components/ui/*` | shadcn/ui primitives (`button`, `input`, `label`, `textarea`, `dialog`, `alert-dialog`, `sheet`, `table`, `skeleton`, `sonner`) | Locally owned; keep exports limited to what the app uses. Restyle only through shared variants/base classes |
-| `components/brand/*` | `BrandMark`, `BrandLogo` | No ad-hoc logo drawing elsewhere |
+| `components/brand/*` | `ContourLogo`, `ContourMark`, `BrandLogo` | No ad-hoc logo drawing elsewhere; official vector artwork only |
 | `components/app/*` | App shell navigation, sidebar/mobile header/sheet, user card | Reuse the same content component for desktop and mobile |
 | `components/auth/*` | Auth shell and forms | Keep auth-specific layout here; prefer shared input/label/button primitives |
 | `components/consultations/*` | Consultation presentation and interactions (card, booking form, status/date badges) | Status/date semantics belong in shared badge/date components |
@@ -678,10 +679,8 @@ These are the current gaps between the rules above and the codebase. They are in
 
 | Area | Deviation | Follow-up |
 | --- | --- | --- |
-| Token literals | Status-badge cancelled colors (`#7a4a43`, `#d8bdb6`), primary/secondary hover literals (`#d2f43a`, `#dfe8ff`), destructive tint values, auth/closing decorative shades and the closing SVG paths are literal values inside components rather than tokens | Promote recurring literals into semantic tokens in `app/globals.css` and replace classes; update Section 3.1 |
-| Unused tokens/utilities | `--color-brand-navy-soft`, `--color-brand-lime-deep` and the `.float-soft` keyframe/class are defined but not used by product UI | Remove them in the next CSS cleanup, or mark as reserved if a near-term use exists |
+| Token literals | Status-badge cancelled colors (`#7a4a43`, `#d8bdb6`), primary/secondary hover literals (`#d2f43a`, `#dfe8ff`), destructive tint values and auth/closing decorative shades are literal values inside components rather than tokens | Promote recurring literals into semantic tokens in `app/globals.css` and replace classes; update Section 3.1 |
 | Unused Button options | Button variants/sizes are intentionally limited to what the product uses; when adding a new variant, update Section 4.2 and avoid reintroducing unused variants | Keep `components/ui/button.tsx` and Section 4.2 in sync |
-| Auth mobile heading outline | Auth pages use the navy panel's `h1` only at `lg+`; on smaller screens the visible form begins at `h2` without a visible page `h1` | Promote the form heading on mobile or add an `sr-only` page `h1` in `AuthShell`/form cards |
 | Workspace skip link | The landing page has a skip link; the workspace shell does not yet include one | Add a skip link targeting `#main-content` in `app/(app)/layout.tsx` and give the content region the matching id |
 | Shared field classes | Input/textarea class strings are repeated across login, signup, booking and reschedule components | Extract a shared field styling helper/component when form fields next change |
 | Automated visual checks | Current tests cover logic, routes, auth actions, RLS and session plumbing; there is no visual regression or browser E2E suite yet | Add Playwright/visual smoke tests for the key surfaces at 390/768/1440 using Section 10.1 |
@@ -691,3 +690,5 @@ These are the current gaps between the rules above and the codebase. They are in
 | Date | Change |
 | --- | --- |
 | 2026-12-18 | Initial unified design system: brand foundation, tokens, component catalogue, surfaces, UX writing, accessibility, responsive rules, implementation workflow and known deviations. |
+| 2026-12-19 | Applied official Contour logo artwork (local vector assets, navy/cream lockups and mark), refactored brand lockup and favicon, removed fabricated Learning Hub pill and faux contour art, removed landing "Admin view" anchor, added official Contour Education links, made public/auth copy student-first, standardised "Admin register" / "All consultations" terminology, simplified the closing CTA and closed the auth mobile heading-outline gap. |
+| 2026-12-19 | Cleanup: removed unused chart/sidebar CSS tokens, unused brand accent tokens and the legacy `.float-soft` animation; renamed the official mark component to `ContourMark`; removed unused logo/sign-out props; synced README, DESIGN and repository maps. |

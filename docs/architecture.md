@@ -15,7 +15,7 @@ Visual language, design tokens, component rules, page patterns, UX writing, acce
 | Mark individual consultations complete/incomplete | Card button calls `PATCH /api/consultations/:id` with `{ status: "completed" }` or `{ status: "scheduled" }`. |
 | Booking form creating a consultation (first name, last name, reason, datetime) | `app/(app)/consultations/new/page.tsx` + `components/consultations/booking-form.tsx` call `POST /api/consultations`; only those four fields are submitted (owner/status/defaults are server-controlled). |
 | Manage own consultations: reschedule, cancel | Card dialogs call `PATCH /api/consultations/:id` with `{ scheduledAt }` or `{ status: "cancelled" }`. RLS restricts writes to the owner's active rows; the future-time trigger also guards the database. |
-| Admin view of all consultations; roles defined | `profiles.role` enum, trigger-enforced student default, read-only admin select policy, `public.is_admin()`, `requireAdmin()` guard in the `/admin` page, paged read-only register with SQL aggregate counts. |
+| Admin register of all consultations; roles defined | `profiles.role` enum, trigger-enforced student default, read-only admin select policy, `public.is_admin()`, `requireAdmin()` guard in the `/admin` page, paged read-only register with SQL aggregate counts. |
 | README with setup, justifications/assumptions, implementation summary | `README.md`. |
 | Database migrations + schema | `supabase/migrations/20261218000000_init_mini_lms.sql` + `20261218000100_pagination_counts_rules.sql`; local seed `supabase/seed.sql`; local config `supabase/config.jsonc`; generated types `lib/supabase/database.types.ts`. |
 | Prefer APIs over Server Actions | All consultation behaviour uses REST Route Handlers. Server Actions exist only for authentication, which the brief explicitly permits. |
@@ -234,7 +234,7 @@ Authorization is intentionally redundant at the application boundary, with the d
 | Student reopens or edits a cancelled booking | Update policy `USING ... status <> 'cancelled'`; API returns `409`. No delete exists. |
 | Student books or reschedules into the past via direct PostgREST | API rejects with `422`; the `consultations_enforce_future` trigger raises `23514` whenever a JWT subject is present. Trusted owner/service writes (seed, fixtures) have no `auth.uid()` and remain allowed. |
 | Student self-promotes to admin via profile update, signup metadata or API | No `UPDATE`/`INSERT` grant on profiles; signup trigger ignores metadata and hard-codes `student`; no role API exists. |
-| Admin edits/cancels a student's booking | No admin insert/update/delete policy; API pre-check returns `403` for non-owned rows; UI has no controls. Admin view reads through the admin select policy only. |
+| Admin edits/cancels a student's booking | No admin insert/update/delete policy; API pre-check returns `403` for non-owned rows; UI has no controls. The admin register reads through the admin select policy only. |
 | Authenticated script spams creates/updates | `consume_rate_limit()` enforces per-user hourly windows (30 creates, 120 updates) atomically across server instances, called before any DB work in `POST`/`PATCH`; the counter table has no client grants. |
 | Cross-site form or non-JSON mutation attempt | Session cookies are `SameSite=Lax` + `HttpOnly` (not attached to cross-site POSTs, unreadable from JS); API requires `Content-Type: application/json` and a same-origin `Origin` when present, rejecting HTML-form and `text/plain` tricks before parsing; strict Zod schemas. |
 | Oversized or unbounded request bodies | 16 KB limit checked from `Content-Length` and while streaming (chunked bodies included); the reader is cancelled on overflow and the route returns `413`; Zod length limits are a second cap. |
@@ -355,7 +355,7 @@ The dashboard, booking prefill and admin register are Server Components that que
 
 | Route | Access | Rendering | Notes |
 | --- | --- | --- | --- |
-| `/` | Public; redirects signed-in users to `/dashboard` | Server Component | Landing page (hero, three-step cards, closing CTA, footer) with a live HTML preview of the dashboard. |
+| `/` | Public; redirects signed-in users to `/dashboard` | Server Component | Landing page (student-first hero, two student steps plus an admin capability card, single-column closing CTA, footer with official Contour links) with a live HTML preview of the dashboard and official logo artwork. |
 | `/login` | Signed-out; signed-in users redirect to `/dashboard` | Server Component + `LoginForm` client | Server Action `signInAction` via `useActionState`. |
 | `/signup` | Signed-out; signed-in users redirect to `/dashboard` | Server Component + `SignupForm` client | Handles both immediate-session signup (local) and email-confirmation-required signup (`?status=check-email` panel). |
 | `/auth/callback` | Public (email link) | Route Handler | PKCE `code` → session; redirects to sanitised `next` (default `/dashboard`) on the configured site origin (`NEXT_PUBLIC_SITE_URL`) or request origin. |
@@ -378,9 +378,9 @@ The dashboard, booking prefill and admin register are Server Components that que
 The visual language, tokens, component catalogue, page patterns, UX writing, accessibility, motion and responsive rules are owned by [`DESIGN.md`](../DESIGN.md). In brief:
 
 - **Foundation:** shadcn/ui (`radix-nova`) primitives in `components/ui`, Tailwind CSS v4 tokens in `app/globals.css`, Manrope via `next/font`, and Contour's cream/navy/lime/blue palette across three surfaces: public landing, authentication pages and the workspace.
-- **Components:** `components/ui/button.tsx` is the only restyled primitive (pill shape, sizes, variants, lime primary, brand focus ring); other UI primitives keep their generated structure with tokenized classes. Feature components (`components/consultations`, `components/auth`, `components/app`, `components/brand`) compose those primitives and do not introduce a second design system.
+- **Components:** `components/ui/button.tsx` is the only restyled shadcn primitive (pill shape, sizes, variants, lime primary, brand focus ring); other generated UI primitives keep their shadcn structure with tokenized classes, and app-owned shared primitives such as `external-link.tsx` live alongside them. Feature components (`components/consultations`, `components/auth`, `components/app`, `components/brand`) compose those primitives and do not introduce a second design system.
 - **Page structure:** the landing page is a compact product overview with a live HTML dashboard preview rather than stock imagery; auth pages use a split brand-panel/form composition; the workspace uses a 272px sidebar shell above `lg` and a top bar with a Sheet menu below.
-- **Branding:** the "contour" wordmark with three contour lines is original demo artwork and does not copy or hot-link production Contour assets.
+- **Branding:** the official Contour horizontal logo (navy on light grounds, cream on navy) and mark are bundled locally as vector components in `components/brand/logo.tsx`; `app/icon.svg` uses the official mark. Source URLs and usage rules live in `components/brand/logo.tsx` and `DESIGN.md`; the production CDN is never hot-linked, so CSP stays self-only. "Contour Learning Hub" is the product name in copy and is not added to the logo lockup. The landing page links to the official Contour Education website from the header and footer.
 
 For the exact tokens, state rules, copy strings, accessibility requirements, responsive transitions, checklist and known deviations, use [`DESIGN.md`](../DESIGN.md).
 
@@ -460,12 +460,12 @@ For the exact tokens, state rules, copy strings, accessibility requirements, res
 
 - **Decision:** Store roles in a profile table, force new users to `student` in a `security definer` trigger, manage promotion only via trusted SQL, expose `is_admin()` for RLS, and grant clients only the columns they need.
 - **Rationale:** User-editable metadata and client-writable role columns are classic privilege-escalation paths. Relying only on UI checks would let direct PostgREST clients edit fields or statuses they should not control. RLS plus column grants provides defense in depth and makes "admin is read-only" a database fact.
-- **Consequences:** Profiles are intentionally not user-editable; admin promotion is an operational SQL step; admin views share policies with student views via permissive OR semantics. Admin accounts can still own personal student bookings; the dashboard filters by owner while the admin register reads all.
+- **Consequences:** Profiles are intentionally not user-editable; admin promotion is an operational SQL step; admin and student access share policies via permissive OR semantics. Admin accounts can still own personal student bookings; the dashboard filters by owner while the admin register reads all.
 
 ### ADR-005 — Status enum with terminal cancellation; no deletes
 
 - **Decision:** Model consultation state as `scheduled | completed | cancelled`; cancellation sets a status and is terminal; reschedule reopens the row as `scheduled`.
-- **Rationale:** Complete/incomplete is naturally a two-way toggle between `scheduled` and `completed`. Keeping cancelled rows preserves history for both students and the admin register; hard deletes would erase records from the admin view. Enforcing terminal cancellation in RLS keeps direct PostgREST calls consistent with the API.
+- **Rationale:** Complete/incomplete is naturally a two-way toggle between `scheduled` and `completed`. Keeping cancelled rows preserves history for both students and the admin register; hard deletes would erase records from the admin register. Enforcing terminal cancellation in RLS keeps direct PostgREST calls consistent with the API.
 - **Consequences:** Students cannot restore a cancelled consultation or edit a past state—they book a new one. There is no separate "incomplete" status; "incomplete" is the UI action that returns a completed row to `scheduled`. A `completed` row can be cancelled or rescheduled (which reopens it) until cancelled.
 
 ### ADR-006 — Pin Next.js 16.5.3; disable Cache Components
@@ -478,7 +478,7 @@ For the exact tokens, state rules, copy strings, accessibility requirements, res
 
 - **Decision:** Use shadcn/ui as the component foundation and apply the visual language of the public Contour Education site (cream, navy, lime primary, blue highlight, pill buttons, Manrope, rounded cards).
 - **Rationale:** The brief encourages shadcn/ui; the user asked to follow Contour's design language; using local component source avoids writing a design system from scratch while keeping the brand feel. The landing hero shows the product itself as live HTML rather than copied photography or invented proof.
-- **Consequences:** Styling changes happen through tokens and the handful of wrappers, not per-page CSS. The brand mark is original demo artwork, not the production logo; no external assets are loaded. [`DESIGN.md`](../DESIGN.md) is the single source of truth for design tokens, components, page patterns and UX copy.
+- **Consequences:** Styling changes happen through tokens and the handful of wrappers, not per-page CSS. The official Contour logo vectors are vendored locally in `components/brand/logo.tsx`; no external assets are loaded at runtime. [`DESIGN.md`](../DESIGN.md) is the single source of truth for design tokens, components, page patterns and UX copy.
 
 ### ADR-008 — pnpm + pinned tooling
 
@@ -635,11 +635,12 @@ components/
   auth/auth-shell.tsx, login-form.tsx, signup-form.tsx
   brand/logo.tsx
   consultations/booking-form.tsx, consultation-card.tsx, local-date-time.tsx, pagination-nav.tsx, status-badge.tsx
-  ui/* (shadcn/ui: alert-dialog, button, dialog, input, label, sheet, skeleton, sonner, table, textarea)
+  ui/* (shadcn/ui: alert-dialog, button, dialog, external-link, input, label, sheet, skeleton, sonner, table, textarea)
 lib/
   api/http.ts, api/rate-limit.ts, api/session.ts
   auth/actions.ts, auth/origin.ts, auth/redirect.ts, auth/session.ts
   consultations/client.ts, format.ts, pagination.ts, presentation.ts, types.ts, validation.ts
+  site.ts
   supabase/cookies.ts, supabase/proxy.ts, supabase/server.ts, supabase/database.types.ts
   utils.ts
 scripts/test-integration.mjs

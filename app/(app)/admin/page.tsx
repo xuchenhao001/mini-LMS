@@ -32,7 +32,8 @@ import type { Consultation } from "@/lib/consultations/types";
 
 export const metadata: Metadata = {
   title: "All consultations",
-  description: "Read-only admin view of every consultation across the system.",
+  description:
+    "Read-only register of every consultation across the system.",
 };
 
 type AdminPageProps = {
@@ -118,7 +119,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
               className="size-3.5 text-brand-blue-ink"
               aria-hidden="true"
             />
-            Admin view
+            Admin register
           </p>
           <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
             All consultations

@@ -31,9 +31,9 @@ export function SignupForm() {
     <div className="rounded-[2rem] border border-brand-line/80 bg-white p-6 shadow-[0_24px_70px_-42px_rgba(12,49,102,0.35)] sm:p-8 lg:p-9">
       <div className="mb-7">
         <p className="text-sm font-bold text-brand-blue-ink">Get started</p>
-        <h2 className="mt-2 text-3xl font-extrabold tracking-[-0.035em] text-brand-navy sm:text-[2.15rem]">
+        <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.035em] text-brand-navy sm:text-[2.15rem]">
           Create your student account
-        </h2>
+        </h1>
         <p className="mt-2.5 text-[0.95rem] leading-relaxed text-brand-muted">
           New accounts are student accounts. You can book your first
           consultation as soon as you are signed in.
