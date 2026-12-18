@@ -1,0 +1,450 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { PATCH } from "@/app/api/consultations/[id]/route";
+import { jsonError } from "@/lib/api/http";
+import { requireApiContext } from "@/lib/api/session";
+import type { Consultation } from "@/lib/consultations/types";
+import { createFakeConsultationsDb } from "@/tests/helpers/fake-consultations-db";
+import {
+  ADMIN_ID,
+  CONSULTATION_ID,
+  makeAuthResult,
+  makeConsultation,
+  makeUser,
+  OTHER_STUDENT_ID,
+  STUDENT_ID,
+} from "@/tests/helpers/fixtures";
+
+vi.mock("@/lib/api/session", () => ({
+  requireApiContext: vi.fn(),
+}));
+
+const mockedRequireApiContext = vi.mocked(requireApiContext);
+const NOW_ISO = "2030-06-15T10:00:00.000Z";
+
+function authenticate(
+  db: ReturnType<typeof createFakeConsultationsDb>,
+  options: { user?: ReturnType<typeof makeUser>; role?: "student" | "admin" } = {},
+) {
+  mockedRequireApiContext.mockResolvedValue(
+    makeAuthResult({ supabase: db.client, ...options }),
+  );
+}
+
+function patchRequest(
+  body: unknown,
+  options: { raw?: string; id?: string } = {},
+): Request {
+  const id = options.id ?? CONSULTATION_ID;
+  return new Request(`http://localhost:3000/api/consultations/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: options.raw ?? JSON.stringify(body),
+  });
+}
+
+function invokePatch(
+  body: unknown,
+  options: { raw?: string; id?: string } = {},
+) {
+  const id = options.id ?? CONSULTATION_ID;
+  return PATCH(patchRequest(body, options), {
+    params: Promise.resolve({ id }),
+  });
+}
+
+type ErrorBody = {
+  error: {
+    code: string;
+    message: string;
+    fieldErrors?: Record<string, string[]>;
+  };
+};
+type SuccessBody<T> = { data: T };
+
+async function readBody<T>(response: Response): Promise<T> {
+  return (await response.json()) as T;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(NOW_ISO));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("PATCH /api/consultations/:id — request validation", () => {
+  it("returns the auth guard response and never touches the database when unauthenticated", async () => {
+    mockedRequireApiContext.mockResolvedValue({
+      context: null,
+      response: jsonError("unauthenticated", "Sign in to continue.", 401),
+    });
+    const db = createFakeConsultationsDb();
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(401);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: { code: "unauthenticated", message: "Sign in to continue." },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects malformed JSON with 400 before querying", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch(undefined, { raw: '{"status":' });
+
+    expect(response.status).toBe(400);
+    expect((await readBody<ErrorBody>(response)).error).toEqual({
+      code: "bad_request",
+      message: "Send a JSON body with either scheduledAt or status.",
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it.each(["not-a-uuid", "1; drop table consultations", "aaaaaaaa-aaaa-4aaa-8aaa"])(
+    "returns 404 for malformed consultation id %s without querying",
+    async (id) => {
+      const db = createFakeConsultationsDb();
+      authenticate(db);
+
+      const response = await invokePatch({ status: "completed" }, { id });
+
+      expect(response.status).toBe(404);
+      expect(await readBody<ErrorBody>(response)).toEqual({
+        error: { code: "not_found", message: "Consultation not found." },
+      });
+      expect(db.calls).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["an empty object", {}],
+    [
+      "both scheduledAt and status",
+      { scheduledAt: "2030-06-16T10:00:00.000Z", status: "completed" },
+    ],
+    ["an unknown status", { status: "archived" }],
+    ["an explicit null", { status: null }],
+    ["extra fields", { status: "completed", student_id: OTHER_STUDENT_ID }],
+    ["a schedule without a timezone", { scheduledAt: "2030-06-16T10:00" }],
+  ])("rejects %s with 422 and does not query", async (_label, body) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch(body);
+
+    expect(response.status).toBe(422);
+    expect((await readBody<ErrorBody>(response)).error.code).toBe("validation_error");
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("explains that exactly one of scheduledAt or status is required", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const empty = await readBody<ErrorBody>(await invokePatch({}));
+    const both = await readBody<ErrorBody>(
+      await invokePatch({
+        scheduledAt: "2030-06-16T10:00:00.000Z",
+        status: "completed",
+      }),
+    );
+
+    expect(empty.error.fieldErrors?.scheduledAt).toEqual([
+      "Send either scheduledAt or status.",
+    ]);
+    expect(both.error.fieldErrors?.scheduledAt).toEqual([
+      "Send either scheduledAt or status.",
+    ]);
+  });
+
+  it.each([
+    ["in the past", "2030-06-15T09:59:59.999Z"],
+    ["exactly now", NOW_ISO],
+  ])("rejects a reschedule %s with 422 before querying", async (_label, scheduledAt) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch({ scheduledAt });
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(422);
+    expect(body.error).toEqual({
+      code: "validation_error",
+      message: "Choose a date and time in the future.",
+      fieldErrors: {
+        scheduledAt: ["Choose a date and time in the future."],
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("accepts a reschedule one millisecond in the future", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    authenticate(db);
+
+    const response = await invokePatch({
+      scheduledAt: "2030-06-15T10:00:00.001Z",
+    });
+
+    expect(response.status).toBe(200);
+    expect(db.calls).toHaveLength(2);
+  });
+});
+
+describe("PATCH /api/consultations/:id — lookup and authorization", () => {
+  it("returns 500 when the lookup query fails", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.errors.lookup = { message: "lookup failed" };
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(500);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not load the consultation. Try again.",
+      },
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "PATCH consultation lookup failed:",
+      "lookup failed",
+    );
+    expect(db.calls).toHaveLength(1);
+  });
+
+  it("returns 404 when the row does not exist or is hidden by RLS", async () => {
+    const db = createFakeConsultationsDb([]);
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(404);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: { code: "not_found", message: "Consultation not found." },
+    });
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0]).toMatchObject({
+      operation: "select",
+      selectColumns: "id, student_id, status",
+      cardinality: "maybeSingle",
+      filters: [{ column: "id", op: "eq", value: CONSULTATION_ID }],
+    });
+  });
+
+  it("returns 403 and does not update when an admin targets another student's row", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ student_id: STUDENT_ID }),
+    ]);
+    authenticate(db, {
+      user: makeUser("admin@contour.example", ADMIN_ID),
+      role: "admin",
+    });
+
+    const response = await invokePatch({ status: "cancelled" });
+
+    expect(response.status).toBe(403);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "forbidden",
+        message: "Only the student who booked this consultation can change it.",
+      },
+    });
+    expect(db.calls.map((call) => call.operation)).toEqual(["select"]);
+  });
+
+  it("returns 403 when a student targets a row owned by someone else (if RLS were bypassed)", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ student_id: OTHER_STUDENT_ID }),
+    ]);
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(403);
+    expect(db.calls.map((call) => call.operation)).toEqual(["select"]);
+  });
+
+  it("returns 409 for a cancelled consultation without attempting an update", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ status: "cancelled" }),
+    ]);
+    authenticate(db);
+
+    for (const body of [
+      { status: "scheduled" },
+      { status: "completed" },
+      { scheduledAt: "2030-07-01T10:00:00.000Z" },
+    ]) {
+      const response = await invokePatch(body);
+      expect(response.status).toBe(409);
+      expect(await readBody<ErrorBody>(response)).toEqual({
+        error: {
+          code: "conflict",
+          message:
+            "Cancelled consultations cannot be changed. Book a new consultation instead.",
+        },
+      });
+    }
+    // Only the three lookup selects; no update call was made.
+    expect(db.calls.map((call) => call.operation)).toEqual([
+      "select",
+      "select",
+      "select",
+    ]);
+  });
+});
+
+describe("PATCH /api/consultations/:id — updates", () => {
+  it("marks a scheduled consultation complete and scopes the update to the owner and active row", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ status: "scheduled" }),
+    ]);
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+    const body = await readBody<SuccessBody<Consultation>>(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data.status).toBe("completed");
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-store, max-age=0",
+    );
+
+    const updateCall = db.calls.find((call) => call.operation === "update");
+    expect(updateCall).toMatchObject({
+      payload: { status: "completed" },
+      cardinality: "maybeSingle",
+      selectColumns: "*",
+      filters: [
+        { column: "id", op: "eq", value: CONSULTATION_ID },
+        { column: "student_id", op: "eq", value: STUDENT_ID },
+        { column: "status", op: "neq", value: "cancelled" },
+      ],
+    });
+  });
+
+  it("supports the full complete → incomplete → cancel lifecycle and refuses changes after cancellation", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ status: "scheduled" }),
+    ]);
+    authenticate(db);
+
+    const completed = await invokePatch({ status: "completed" });
+    expect(completed.status).toBe(200);
+    expect(
+      (await readBody<SuccessBody<Consultation>>(completed)).data.status,
+    ).toBe("completed");
+
+    const incomplete = await invokePatch({ status: "scheduled" });
+    expect(incomplete.status).toBe(200);
+    expect(
+      (await readBody<SuccessBody<Consultation>>(incomplete)).data.status,
+    ).toBe("scheduled");
+
+    const cancelled = await invokePatch({ status: "cancelled" });
+    expect(cancelled.status).toBe(200);
+    expect(
+      (await readBody<SuccessBody<Consultation>>(cancelled)).data.status,
+    ).toBe("cancelled");
+
+    const afterCancel = await invokePatch({ status: "scheduled" });
+    expect(afterCancel.status).toBe(409);
+  });
+
+  it("reschedules a completed consultation, normalises the offset to UTC, and reopens it as scheduled", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({
+        status: "completed",
+        scheduled_at: "2030-05-01T10:00:00.000Z",
+      }),
+    ]);
+    authenticate(db);
+
+    const response = await invokePatch({
+      scheduledAt: "2030-06-20T20:30:00+10:00",
+    });
+    const body = await readBody<SuccessBody<Consultation>>(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data.status).toBe("scheduled");
+    expect(body.data.scheduled_at).toBe("2030-06-20T10:30:00.000Z");
+
+    const updateCall = db.calls.find((call) => call.operation === "update");
+    expect(updateCall?.payload).toEqual({
+      scheduled_at: "2030-06-20T10:30:00.000Z",
+      status: "scheduled",
+    });
+    expect(updateCall?.filters).toEqual([
+      { column: "id", op: "eq", value: CONSULTATION_ID },
+      { column: "student_id", op: "eq", value: STUDENT_ID },
+      { column: "status", op: "neq", value: "cancelled" },
+    ]);
+  });
+
+  it("lets a student update their own booking when they happen to have the admin role", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ student_id: STUDENT_ID }),
+    ]);
+    authenticate(db, {
+      user: makeUser("admin@contour.example", ADMIN_ID),
+      role: "admin",
+    });
+    // Own the row by making the admin the student_id for this case.
+    db.rows[0].student_id = ADMIN_ID;
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(200);
+    expect(db.calls.find((call) => call.operation === "update")?.payload).toEqual({
+      status: "completed",
+    });
+  });
+
+  it("returns 500 and logs when the update query fails", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.errors.update = { message: "deadlock detected" };
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(500);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not update the consultation. Try again.",
+      },
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "PATCH consultation update failed:",
+      "deadlock detected",
+    );
+  });
+
+  it("returns 409 when the conditional update matches no rows (race/RLS refusal)", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.forceEmptyUpdate();
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(409);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "conflict",
+        message:
+          "This consultation can no longer be changed. Refresh the page and try again.",
+      },
+    });
+    expect(db.calls.map((call) => call.operation)).toEqual(["select", "update"]);
+  });
+});

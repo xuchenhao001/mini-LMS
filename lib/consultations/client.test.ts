@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  createConsultationRequest,
+  updateConsultationRequest,
+} from "@/lib/consultations/client";
+import {
+  makeConsultation,
+  STUDENT_ID,
+} from "@/tests/helpers/fixtures";
+
+const fetchMock = vi.fn();
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("createConsultationRequest", () => {
+  it("POSTs the validated payload as JSON with same-origin credentials", async () => {
+    const consultation = makeConsultation();
+    fetchMock.mockResolvedValue(jsonResponse({ data: consultation }, 201));
+    const input = {
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Maths Methods 1/2",
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+    };
+
+    const result = await createConsultationRequest(input);
+
+    expect(result).toEqual({ ok: true, data: consultation });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/consultations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  });
+
+  it("returns a generic error when a successful response has an unexpected body", async () => {
+    for (const body of [{}, [], "ok", 42, null, true]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(body));
+      const result = await createConsultationRequest({
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Reason",
+        scheduledAt: "2030-06-15T10:30:00.000Z",
+      });
+      expect(result).toEqual({
+        ok: false,
+        message: "The server returned an unexpected response.",
+      });
+    }
+  });
+
+  it("surfaces the API error envelope including code and fieldErrors", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          error: {
+            code: "validation_error",
+            message: "Choose a date and time in the future.",
+            fieldErrors: {
+              scheduledAt: ["Choose a date and time in the future."],
+            },
+          },
+        },
+        422,
+      ),
+    );
+
+    const result = await createConsultationRequest({
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Reason",
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "validation_error",
+      message: "Choose a date and time in the future.",
+      fieldErrors: { scheduledAt: ["Choose a date and time in the future."] },
+    });
+  });
+
+  it("falls back to a generic message when an error response is not JSON or lacks an envelope", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("Internal Server Error", { status: 500 }),
+    );
+    const nonJson = await createConsultationRequest({
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Reason",
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+    });
+    expect(nonJson).toEqual({
+      ok: false,
+      message: "Something went wrong. Check your connection and try again.",
+    });
+
+    for (const body of [null, "plain string", 500, { error: "oops" }, { error: { code: 422 } }]) {
+      fetchMock.mockResolvedValueOnce(jsonResponse(body, 400));
+      const result = await createConsultationRequest({
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Reason",
+        scheduledAt: "2030-06-15T10:30:00.000Z",
+      });
+      expect(result).toEqual({
+        ok: false,
+        message: "Something went wrong. Check your connection and try again.",
+      });
+    }
+  });
+
+  it("handles a network failure without throwing", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const result = await createConsultationRequest({
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Reason",
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      message: "Could not reach the server. Check your connection and try again.",
+    });
+  });
+
+  it("handles a 204/empty success body as an unexpected response", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    const result = await createConsultationRequest({
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Reason",
+      scheduledAt: "2030-06-15T10:30:00.000Z",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      message: "The server returned an unexpected response.",
+    });
+  });
+});
+
+describe("updateConsultationRequest", () => {
+  it.each([
+    { label: "completed", input: { status: "completed" as const } },
+    { label: "cancelled", input: { status: "cancelled" as const } },
+    {
+      label: "rescheduled",
+      input: { scheduledAt: "2030-06-20T10:30:00.000Z" },
+    },
+  ])("PATCHes the encoded consultation URL for $label", async ({ input }) => {
+    const updated = makeConsultation({ student_id: STUDENT_ID });
+    fetchMock.mockResolvedValue(jsonResponse({ data: updated }));
+
+    const result = await updateConsultationRequest("id/with spaces", input);
+
+    expect(result).toEqual({ ok: true, data: updated });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/consultations/id%2Fwith%20spaces",
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+    );
+  });
+});

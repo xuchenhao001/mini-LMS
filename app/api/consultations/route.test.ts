@@ -1,0 +1,443 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GET, POST } from "@/app/api/consultations/route";
+import { jsonError } from "@/lib/api/http";
+import { requireApiContext } from "@/lib/api/session";
+import type { Consultation } from "@/lib/consultations/types";
+import { createFakeConsultationsDb } from "@/tests/helpers/fake-consultations-db";
+import {
+  CONSULTATION_ID,
+  FUTURE_ISO,
+  makeAuthResult,
+  makeConsultation,
+  makeUser,
+  STUDENT_ID,
+} from "@/tests/helpers/fixtures";
+
+vi.mock("@/lib/api/session", () => ({
+  requireApiContext: vi.fn(),
+}));
+
+const mockedRequireApiContext = vi.mocked(requireApiContext);
+
+const URL = "http://localhost:3000/api/consultations";
+
+function authenticate(
+  db: ReturnType<typeof createFakeConsultationsDb>,
+  options: { email?: string | null; role?: "student" | "admin" } = {},
+) {
+  mockedRequireApiContext.mockResolvedValue(
+    makeAuthResult({ supabase: db.client, ...options }),
+  );
+}
+
+function mockUnauthenticated() {
+  mockedRequireApiContext.mockResolvedValue({
+    context: null,
+    response: jsonError("unauthenticated", "Sign in to continue.", 401),
+  });
+}
+
+function postRequest(body: unknown, raw?: string): Request {
+  return new Request(URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: raw ?? JSON.stringify(body),
+  });
+}
+
+function validBody(overrides: Record<string, unknown> = {}) {
+  return {
+    firstName: "Mia",
+    lastName: "Chen",
+    reason: "Maths Methods 1/2 — calculus and SAC preparation.",
+    scheduledAt: FUTURE_ISO,
+    ...overrides,
+  };
+}
+
+type ErrorBody = {
+  error: {
+    code: string;
+    message: string;
+    fieldErrors?: Record<string, string[]>;
+  };
+};
+type SuccessBody<T> = { data: T };
+
+async function readBody<T>(response: Response): Promise<T> {
+  return (await response.json()) as T;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2030-01-01T00:00:00.000Z"));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("GET /api/consultations", () => {
+  it("returns the auth guard response and does not query when unauthenticated", async () => {
+    mockUnauthenticated();
+    const db = createFakeConsultationsDb();
+
+    const response = await GET();
+
+    expect(response.status).toBe(401);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: { code: "unauthenticated", message: "Sign in to continue." },
+    });
+    expect(db.calls).toHaveLength(0);
+    expect(mockedRequireApiContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns visible consultations ordered by scheduled time with no-store headers", async () => {
+    const earlier = makeConsultation({
+      id: CONSULTATION_ID,
+      scheduled_at: "2030-06-10T10:00:00.000Z",
+    });
+    const later = makeConsultation({
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      scheduled_at: "2030-06-20T10:00:00.000Z",
+      status: "completed",
+    });
+    const db = createFakeConsultationsDb([later, earlier]);
+    authenticate(db);
+
+    const response = await GET();
+    const body = await readBody<SuccessBody<Consultation[]>>(response);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-store, max-age=0",
+    );
+    expect(response.headers.get("vary")).toBe("Cookie");
+    expect(body.data.map((row) => row.id)).toEqual([
+      CONSULTATION_ID,
+      later.id,
+    ]);
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0]).toMatchObject({
+      operation: "select",
+      selectColumns: "*",
+      order: { column: "scheduled_at", ascending: true },
+      cardinality: "many",
+    });
+  });
+
+  it("returns an empty list when there are no visible rows", async () => {
+    const db = createFakeConsultationsDb([]);
+    authenticate(db);
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    expect(await readBody<SuccessBody<Consultation[]>>(response)).toEqual({
+      data: [],
+    });
+  });
+
+  it("returns a generic 500 and logs the database error when the query fails", async () => {
+    const db = createFakeConsultationsDb([]);
+    db.errors.select = { message: "relation does not exist" };
+    authenticate(db);
+
+    const response = await GET();
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(500);
+    expect(body).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not load consultations. Try again.",
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain("relation does not exist");
+    expect(console.error).toHaveBeenCalledWith(
+      "GET /api/consultations failed:",
+      "relation does not exist",
+    );
+  });
+});
+
+describe("POST /api/consultations", () => {
+  it("returns the auth guard response and never inserts when unauthenticated", async () => {
+    mockUnauthenticated();
+    const db = createFakeConsultationsDb();
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(401);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects malformed JSON with 400 bad_request", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(postRequest(null, '{"firstName":'));
+
+    expect(response.status).toBe(400);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "bad_request",
+        message:
+          "Send a JSON body with firstName, lastName, reason and scheduledAt.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["null", "null"],
+    ["a JSON string", '"hello"'],
+    ["an empty object", "{}"],
+  ])("rejects %s as a validation error", async (_label, raw) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(postRequest(undefined, raw));
+
+    expect(response.status).toBe(422);
+    expect((await readBody<ErrorBody>(response)).error.code).toBe(
+      "validation_error",
+    );
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("reports every missing required field at once", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(postRequest({}));
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(422);
+    expect(body.error).toMatchObject({
+      code: "validation_error",
+      message: "Check the highlighted fields.",
+      fieldErrors: {
+        firstName: ["Enter a first name."],
+        lastName: ["Enter a last name."],
+        reason: ["Enter a reason for the consultation."],
+        scheduledAt: ["Choose a valid date and time."],
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects blank names and reasons, overlong values, and unknown fields", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(
+        validBody({
+          firstName: "   ",
+          lastName: "x".repeat(81),
+          reason: "   ",
+          studentId: STUDENT_ID,
+          status: "completed",
+        }),
+      ),
+    );
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(422);
+    expect(body.error.fieldErrors?.firstName).toEqual(["Enter a first name."]);
+    expect(body.error.fieldErrors?.lastName?.[0]).toContain("80 characters");
+    expect(body.error.fieldErrors?.reason).toEqual([
+      "Enter a reason for the consultation.",
+    ]);
+    expect(body.error.fieldErrors).toHaveProperty("form");
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a snake_case student_id or any client-supplied owner field", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody({ student_id: STUDENT_ID })),
+    );
+
+    expect(response.status).toBe(422);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a datetime without an explicit timezone offset", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody({ scheduledAt: "2030-06-15T20:30" })),
+    );
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(422);
+    expect(body.error.fieldErrors?.scheduledAt).toEqual([
+      "Choose a valid date and time.",
+    ]);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a create timestamp in the past or exactly now", async () => {
+    vi.setSystemTime(new Date(FUTURE_ISO));
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const exactNow = await POST(postRequest(validBody()));
+    const past = await POST(
+      postRequest(validBody({ scheduledAt: "2030-06-15T10:29:59.999Z" })),
+    );
+
+    expect(exactNow.status).toBe(422);
+    expect((await readBody<ErrorBody>(exactNow)).error).toEqual({
+      code: "validation_error",
+      message: "Choose a date and time in the future.",
+      fieldErrors: {
+        scheduledAt: ["Choose a date and time in the future."],
+      },
+    });
+    expect(past.status).toBe(422);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("accepts a timestamp one millisecond in the future", async () => {
+    vi.setSystemTime(new Date(FUTURE_ISO));
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody({ scheduledAt: "2030-06-15T10:30:00.001Z" })),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.calls).toHaveLength(1);
+  });
+
+  it("creates the booking for the session user, normalises fields, and ignores no client owner", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest({
+        firstName: "  Mia  ",
+        lastName: "  Chen  ",
+        reason: "  Maths Methods 1/2 — calculus.  ",
+        scheduledAt: "2030-06-15T20:30:00+10:00",
+      }),
+    );
+    const body = await readBody<SuccessBody<Consultation>>(response);
+
+    expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-store, max-age=0",
+    );
+    expect(body.data).toMatchObject({
+      student_id: STUDENT_ID,
+      first_name: "Mia",
+      last_name: "Chen",
+      reason: "Maths Methods 1/2 — calculus.",
+      scheduled_at: "2030-06-15T10:30:00.000Z",
+      status: "scheduled",
+    });
+
+    expect(db.calls).toHaveLength(1);
+    expect(db.calls[0]).toMatchObject({
+      operation: "insert",
+      cardinality: "single",
+      selectColumns: "*",
+      payload: {
+        student_id: STUDENT_ID,
+        first_name: "Mia",
+        last_name: "Chen",
+        reason: "Maths Methods 1/2 — calculus.",
+        scheduled_at: "2030-06-15T10:30:00.000Z",
+      },
+    });
+    expect(Object.keys(db.calls[0].payload ?? {}).sort()).toEqual([
+      "first_name",
+      "last_name",
+      "reason",
+      "scheduled_at",
+      "student_id",
+    ]);
+  });
+
+  it("accepts values at the maximum field lengths", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(
+        validBody({
+          firstName: "a".repeat(80),
+          lastName: "b".repeat(80),
+          reason: "c".repeat(1000),
+        }),
+      ),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.calls).toHaveLength(1);
+  });
+
+  it("maps a database check-constraint violation (23514) to 422 validation_error", async () => {
+    const db = createFakeConsultationsDb();
+    db.errors.insert = { message: "check constraint violated", code: "23514" };
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: "Check the consultation details and try again.",
+      },
+    });
+  });
+
+  it("returns a generic 500 when the insert fails unexpectedly", async () => {
+    const db = createFakeConsultationsDb();
+    db.errors.insert = { message: "connection reset" };
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(500);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not create the consultation. Try again.",
+      },
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "POST /api/consultations failed:",
+      undefined,
+      "connection reset",
+    );
+  });
+
+  it("books for the signed-in admin's own user id when an admin uses the student flow", async () => {
+    const db = createFakeConsultationsDb();
+    const adminUser = makeUser(
+      "admin@contour.example",
+      "33333333-3333-4333-8333-333333333333",
+    );
+    mockedRequireApiContext.mockResolvedValue(
+      makeAuthResult({ supabase: db.client, role: "admin", user: adminUser }),
+    );
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(201);
+    expect(db.calls[0].payload?.student_id).toBe(adminUser.id);
+  });
+});
