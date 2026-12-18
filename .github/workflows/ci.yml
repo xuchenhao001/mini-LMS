@@ -29,15 +29,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 12.23.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies
@@ -58,7 +58,7 @@ jobs:
   # Full database and browser suite runs on PRs (required checks) and on
   # manual workflow_dispatch runs with run_full_tests=true. Pushes to main skip
   # it so production releases only wait for the fast quality gate, migration
-  # dry-run/push and prebuilt deploy; use branch protection on main so every
+  # dry-run/push and remote Vercel deploy; use branch protection on main so every
   # change passes this suite through a pull request first.
   database-and-e2e:
     name: Database rules, integration and browser E2E
@@ -66,15 +66,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 12.23.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies
@@ -112,7 +112,7 @@ jobs:
         run: pnpm db:reset
 
       - name: Cache Playwright Chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload Playwright artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: playwright-artifacts
           path: |
@@ -154,15 +154,15 @@ jobs:
       group: production-release
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 12.23.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 
       - name: Install dependencies (pinned Supabase CLI)
@@ -188,7 +188,7 @@ jobs:
           SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
 
   deploy-production:
-    name: Build and deploy to Vercel production
+    name: Deploy to Vercel production (Vercel remote build)
     needs: [migrate-production]
     if: >-
       always() &&
@@ -204,45 +204,20 @@ jobs:
       group: production-release
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6.1.1
         with:
           version: 12.23.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Pull Vercel production environment
-        run: >-
-          pnpm dlx vercel@69.4.0 pull
-          --yes
-          --environment=production
-          --token="$VERCEL_TOKEN"
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-      - name: Build with Vercel
-        run: >-
-          pnpm dlx vercel@69.4.0 build
-          --prod
-          --token="$VERCEL_TOKEN"
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-
-      - name: Deploy prebuilt output to production
+      - name: Deploy to Vercel production (remote build)
         run: >-
           pnpm dlx vercel@69.4.0 deploy
-          --prebuilt
           --prod
           --yes
           --verify
