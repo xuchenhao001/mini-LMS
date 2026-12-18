@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      run_full_tests:
+        description: Run local Supabase pgTAP/integration and Playwright E2E before the production release
+        type: boolean
+        default: false
 
 # Only the latest PR run is cancelled; production runs on main must finish
 # (the production jobs additionally share a non-cancelling deploy lock).
@@ -17,10 +22,6 @@ permissions:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
-  # Only DB/Auth/PostgREST/Kong are needed for pgTAP, integration and E2E.
-  # Excluding studio/storage/realtime/analytics reduces image pulls, ports and
-  # startup flakiness on hosted runners.
-  SUPABASE_START_EXCLUDE: "studio,realtime,storage-api,imgproxy,mailpit,postgres-meta,edge-runtime,logflare,vector,supavisor"
 
 jobs:
   quality:
@@ -54,64 +55,43 @@ jobs:
       - name: Production build
         run: pnpm build
 
+  # Full database and browser suite runs on PRs (required checks) and on
+  # manual workflow_dispatch runs with run_full_tests=true. Pushes to main skip
+  # it so production releases only wait for the fast quality gate, migration
+  # dry-run/push and prebuilt deploy; use branch protection on main so every
+  # change passes this suite through a pull request first.
   database-and-e2e:
     name: Database rules, integration and browser E2E
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_full_tests == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Needed to diff main pushes against the previous commit.
-          fetch-depth: 0
 
-      - name: Detect which suites to run
-        id: changes
-        shell: bash
-        run: |
-          before="${{ github.event.before }}"
-          head="${{ github.sha }}"
-          run_db=false
-          run_e2e=false
-
-          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            run_db=true
-            run_e2e=true
-          elif [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
-            run_db=true
-          elif git diff --name-only "$before" "$head" | grep -Eq '^(supabase/|lib/supabase/|tests/integration/|scripts/test-integration\.mjs$|package\.json$|pnpm-lock\.yaml$)'; then
-            run_db=true
-          fi
-
-          echo "run_db=$run_db" >> "$GITHUB_OUTPUT"
-          echo "run_e2e=$run_e2e" >> "$GITHUB_OUTPUT"
-          echo "Database checks: $run_db; browser E2E: $run_e2e"
-
-      - name: Setup pnpm
-        if: steps.changes.outputs.run_db == 'true' || steps.changes.outputs.run_e2e == 'true'
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           version: 12.23.0
 
-      - name: Setup Node
-        if: steps.changes.outputs.run_db == 'true' || steps.changes.outputs.run_e2e == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
 
       - name: Install dependencies
-        if: steps.changes.outputs.run_db == 'true' || steps.changes.outputs.run_e2e == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Start local Supabase stack (minimal services)
-        if: steps.changes.outputs.run_db == 'true' || steps.changes.outputs.run_e2e == 'true'
         shell: bash
         run: |
-          # The Supabase CLI is pinned in devDependencies (pnpm install above),
-          # avoiding the slow and occasionally hanging setup-cli action.
+          # The pinned Supabase CLI is already installed with the project's
+          # dependencies (no separate setup-cli download). Only DB/Auth/
+          # PostgREST/Kong are needed for DB, integration and E2E tests;
+          # excluding studio/storage/realtime/analytics reduces ports, image
+          # pulls and startup flakiness on hosted runners.
           pnpm exec supabase stop --no-backup || true
+          services="studio,realtime,storage-api,imgproxy,mailpit,postgres-meta,edge-runtime,logflare,vector,supavisor"
           for attempt in 1 2 3; do
-            if pnpm exec supabase start -x "$SUPABASE_START_EXCLUDE"; then
+            if pnpm exec supabase start -x "$services"; then
               exit 0
             fi
             pnpm exec supabase stop --no-backup || true
@@ -120,35 +100,29 @@ jobs:
           exit 1
 
       - name: Apply migrations and seed
-        if: steps.changes.outputs.run_db == 'true'
         run: pnpm db:reset
 
       - name: pgTAP database tests
-        if: steps.changes.outputs.run_db == 'true'
         run: pnpm db:test
 
       - name: PostgREST and Auth integration tests
-        if: steps.changes.outputs.run_db == 'true'
         run: pnpm test:integration
 
       - name: Reset local data before browser tests
-        if: steps.changes.outputs.run_e2e == 'true'
         run: pnpm db:reset
 
-      - name: Cache Playwright browsers
-        if: steps.changes.outputs.run_e2e == 'true'
+      - name: Cache Playwright Chromium
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: playwright-${{ runner.os }}-
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Install Playwright Chromium
-        if: steps.changes.outputs.run_e2e == 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Browser end-to-end tests
-        if: steps.changes.outputs.run_e2e == 'true'
         run: pnpm test:e2e
         env:
           PLAYWRIGHT_SUPABASE_URL: http://127.0.0.1:54321
@@ -164,16 +138,15 @@ jobs:
             playwright-report/
           retention-days: 7
 
-      - name: Stop local Supabase stack
-        if: always() && (steps.changes.outputs.run_db == 'true' || steps.changes.outputs.run_e2e == 'true')
-        run: pnpm exec supabase stop --no-backup || true
-
   migrate-production:
     name: Apply Supabase production migrations
     needs: [quality, database-and-e2e]
     if: >-
+      always() &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.quality.result == 'success' &&
+      (needs.database-and-e2e.result == 'success' || needs.database-and-e2e.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
@@ -192,7 +165,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install dependencies
+      - name: Install dependencies (pinned Supabase CLI)
         run: pnpm install --frozen-lockfile
 
       - name: Preview pending migrations
@@ -218,8 +191,10 @@ jobs:
     name: Build and deploy to Vercel production
     needs: [migrate-production]
     if: >-
+      always() &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.migrate-production.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
