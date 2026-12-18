@@ -73,8 +73,22 @@ jobs:
         with:
           version: 3.6.0
 
-      - name: Start local Supabase stack
-        run: pnpm db:start
+      - name: Start local Supabase stack (minimal services)
+        shell: bash
+        run: |
+          # Only DB/Auth/PostgREST/Kong are needed for DB, integration and E2E
+          # tests; excluding studio/storage/realtime/analytics reduces ports,
+          # image pulls and startup flakiness on hosted runners.
+          pnpm exec supabase stop --no-backup || true
+          services="studio,realtime,storage-api,imgproxy,mailpit,postgres-meta,edge-runtime,logflare,vector,supavisor"
+          for attempt in 1 2 3; do
+            if pnpm exec supabase start -x "$services"; then
+              exit 0
+            fi
+            pnpm exec supabase stop --no-backup || true
+            sleep 5
+          done
+          exit 1
 
       - name: Apply migrations and seed
         run: pnpm db:reset
