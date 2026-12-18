@@ -8,8 +8,12 @@ import type { Citation } from "./types";
 export const MAX_SOURCES = 4;
 export const MAX_CONTEXT_CHUNKS = 6;
 const MAX_CHUNKS_PER_DOC = 2;
-/** Rows below this share of the best rank (or below 0.5) are noise. */
-const MIN_RELATIVE_RANK = 0.35;
+/**
+ * Rows below this share of the best rank (or below 0.5) are noise. The OR
+ * query matches generic words, so a brief about one subject can surface
+ * unrelated subjects at roughly a third of the top score.
+ */
+const MIN_RELATIVE_RANK = 0.55;
 const MIN_ABSOLUTE_RANK = 0.5;
 
 /** Official publishers the knowledge base is allowed to link to. */

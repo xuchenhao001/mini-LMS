@@ -17,7 +17,7 @@ For the visual language, tokens, components, page patterns, UX writing and acces
   - **Add to calendar** (downloads an RFC 5545 `.ics` file for the booking).
   - **Cancel** (confirmation dialog; leaves the booking in history as `cancelled`).
 - **Booking form:** first name, last name, reason for consultation and date/time. The date/time field is a composed shadcn `Popover` + `Calendar` + time-slot picker (no native `datetime-local` input), shows the studio timezone and only enables slots that satisfy the scheduling policy: `Australia/Melbourne` by default, Mon–Sat 08:00–20:00, 60-minute consultations, 60-minute minimum notice, 180-day horizon and no overlapping active booking for the same student. Names are prefilled from the student's latest booking.
-- **Pre-booking brief assistant (`Check my brief`):** on the booking form, an optional button reviews the student's draft reason before they submit. It shows a deterministic checklist, official source links from a curated knowledge base, and (when `OPENROUTER_API_KEY` is configured) an AI restatement, practical suggestions, clarifying questions and an editable "Suggested wording" draft the student can apply to the reason field. It never submits or blocks the booking. The model (`nvidia/nemotron-3.5-super-vl:free` via OpenRouter by default, with hidden reasoning disabled so its token budget goes to the JSON answer) runs server-side with structured JSON output, and links are always resolved from the curated official-docs table — the model only cites source numbers, never URLs. Without a key, when the model errors, or when output fails validation, the panel degrades to the checklist plus official sources. Responses stream as NDJSON, are rate-limited per user (20 brief checks and 60 feedback clicks per hourly window), and thumbs up/down feedback records only the rating, mode and cited doc slugs (never the brief text).
+- **Pre-booking brief assistant (`Check my brief`):** on the booking form, an optional button reviews the student's draft reason before they submit. It shows a deterministic checklist, official source links from a curated knowledge base, and (when `OPENROUTER_API_KEY` is configured) an AI restatement, practical suggestions, clarifying questions and an editable "Suggested wording" draft the student can apply to the reason field. It never submits or blocks the booking. The model (`nvidia/nemotron-3.5-super-vl:free` via OpenRouter by default, with hidden reasoning disabled so its token budget goes to the JSON answer) runs server-side with structured JSON output, and links are always resolved from the curated official-docs table — the model only cites source numbers, never URLs. Without a key, when the model errors, or when output fails validation, the panel degrades to the checklist plus official sources. Responses stream as NDJSON, are rate-limited per user (20 brief checks and 60 feedback clicks per hourly window), and thumbs up/down feedback records only the rating, mode and cited doc slugs (never the brief text). See [Brief assistant demo examples](#brief-assistant-demo-examples) for worked inputs and panel outputs.
 - **Admin register (`/admin`):** a paginated, read-only register of every consultation (20 per page) with SQL aggregate summary counts, student names and IDs, reasons, scheduled times and statuses. Non-admins are redirected; admins have no API or database write policy for other students' consultations.
 - **Roles in the database:** `profiles.role` is a Postgres enum (`student` | `admin`). A trigger creates every new user as a student and ignores role values in user metadata. There is no self-promotion path.
 - **Database migrations and RLS:** `20261218000000_init_mini_lms.sql` creates enums, tables, constraints, indexes, triggers, functions, least-privilege grants and Row Level Security policies; `20261218000100_pagination_counts_rules.sql` adds the admin aggregate-count and paged student-list functions, the database future-time trigger, the rate-limit table/function and the prefill index; `20261218000200_student_dashboard_counts.sql` adds the own-rows-only student dashboard count aggregate; `20261219000000_scheduling_contract.sql` adds the single-row `scheduling_settings` policy, `consultations.time_zone` / `duration_minutes`, `enforce_consultation_policy()` (notice, horizon, opening hours, timezone, duration and per-student overlap), and the `booking_idempotency_keys` table/RPCs. Local seed data is included separately.
@@ -121,14 +121,80 @@ To demote an admin, set `role = 'student'`.
 1. Open `/` for the landing page and choose **Create account**.
 2. Sign up with an email and password (8+ characters), or use a local demo account on `/login`.
 3. On the **Dashboard**, select **Book consultation** and fill in first name, last name, reason and date/time. The four-field form calls `POST /api/consultations`; on success the new booking appears on the dashboard.
-4. Use the buttons on each active booking card:
+4. Before submitting, optionally click **Check my brief** under the reason field to open the inline **Brief check** panel (checklist, official sources and, with `OPENROUTER_API_KEY` set, AI suggestions and an editable draft). **Use this wording** fills the reason field; the check never submits or blocks the booking. See [Brief assistant demo examples](#brief-assistant-demo-examples).
+5. Use the buttons on each active booking card:
    - **Mark complete** sets status to `completed`. **Mark incomplete** sets it back to `scheduled`.
    - **Reschedule** opens a dialog with a date/time picker. The new time must be in the future; saving sets status to `scheduled` (so rescheduling a completed booking reopens it).
    - **Cancel** asks for confirmation, then sets status to `cancelled`. Cancelled bookings stay in the list as history and have no further actions.
-5. Sign in as an admin and open **All consultations** from the sidebar. The register is read-only and paged 20 rows at a time; summary counts cover every consultation. There are no edit, reschedule or cancel controls, and the API/database reject admin writes to other students' rows.
-6. **Sign out** clears the Supabase session cookies and returns to the landing page.
+6. Sign in as an admin and open **All consultations** from the sidebar. The register is read-only and paged 20 rows at a time; summary counts cover every consultation. There are no edit, reschedule or cancel controls, and the API/database reject admin writes to other students' rows.
+7. **Sign out** clears the Supabase session cookies and returns to the landing page.
 
 Times are stored as UTC `timestamptz` instants alongside the IANA booking timezone (`time_zone`) and `duration_minutes`. The date-time picker works on a wall-clock `YYYY-MM-DDTHH:mm` value in that timezone; the API resolves it to UTC with a DST-aware converter (nonexistent local times are rejected, repeated fall-back times resolve to the earlier occurrence) and applies the scheduling policy before inserting. Display always passes the stored booking timezone explicitly to `Intl`/`date-fns-tz` and uses a deterministic Australian English locale on server and client — there is no UTC fallback swap or reliance on the viewer's device timezone. See [`docs/adr/0001-scheduling-contract.md`](docs/adr/0001-scheduling-contract.md) and [`docs/adr/0002-date-time-picker-and-forms.md`](docs/adr/0002-date-time-picker-and-forms.md), and the OpenAPI contract in [`docs/openapi.yaml`](docs/openapi.yaml).
+
+### Brief assistant demo examples
+
+Type a draft reason on `/consultations/new` and select **Check my brief**. The inline **Brief check** panel always shows the deterministic **Make your brief stronger** checklist and any matched **Official sources**. With `OPENROUTER_API_KEY` set it also adds **What we understood** (streamed), **Suggestions**, **Helpful to mention** and **Suggested wording** with **Use this wording**. Without a key, or when the free model fails, times out or returns invalid output, the checklist and matched sources still render with the fallback notice. Model wording varies between runs; the outputs below are illustrative and abridged from local runs with `nvidia/nemotron-3.5-super-vl:free`.
+
+| Draft brief | Result |
+| --- | --- |
+| `help pls` | Three checklist gaps, clarifying questions, no matching official sources |
+| Detailed VCE Maths Methods brief | All four checklist items done, four VCAA maths sources, streamed summary with `[n]` citations and an editable draft |
+| UCAT Decision Making timing brief | All four checklist items done, three UCAT ANZ sources, pacing suggestions and an editable draft |
+| VCE English text response brief (fallback run) | Checklist, one matched VCAA English source and the fallback notice when the model was unavailable |
+
+#### 1. Detailed VCE Maths Methods brief (AI mode)
+
+**Brief**
+
+> VCE Maths Methods 1/2 — I'm stuck on chain rule and integration by parts. I tried the textbook questions and keep getting the quotient rule wrong. I want to work through a few examples before my SAC.
+
+**Panel output**
+
+- **Checklist:** Done — names a subject or course; describes a specific topic or task; says what you want from the session; shares what you've tried or where you're stuck.
+- **What we understood** (streamed): "The student needs help with VCE Maths Methods Units 1/2 calculus topics, including the chain rule, integration by parts and quotient rule, ahead of a SAC. [1] [3]"
+- **Suggestions:** Name the exact textbook questions or examples you found difficult. · Bring your working so the tutor can see where errors occur. · Ask for step-by-step examples before attempting similar SAC-style questions.
+- **Helpful to mention:** Which specific textbook questions or examples have you tried? · Have you covered integration by parts in class yet, or is it new to you? · What date is your SAC and how long is it?
+- **Suggested wording:** "I am studying VCE Mathematical Methods Units 1 and 2. I am stuck on the chain rule, integration by parts and the quotient rule. I have tried textbook questions but keep making mistakes with the quotient rule. I would like to work through several examples with a tutor before my upcoming SAC." → **Use this wording** fills the reason field and the button becomes **Added to your brief**; the wording stays editable.
+- **Official sources:** `[1]` VCE Mathematical Methods · `[2]` VCE General Mathematics · `[3]` VCE Mathematical Methods examinations and reports · `[4]` VCE Specialist Mathematics (all VCAA, reviewed 19 Dec 2026). The `[1]` and `[3]` markers in the summary link to the same URLs as the matching source cards.
+
+#### 2. UCAT Decision Making timing brief (AI mode)
+
+**Brief**
+
+> UCAT decision making timing — I keep running out of time on Decision Making questions. I've been using the official question bank and want a pacing strategy before test day.
+
+**Panel output**
+
+- **Checklist:** Done — all four items (subject, specific topic, session goal, what you've tried: using the official question bank).
+- **What we understood:** "You want a pacing strategy for UCAT ANZ Decision Making because you run out of time while using the official question bank. [1][2] You plan to practise under timed conditions before test day. [1]"
+- **Suggestions:** Note which Decision Making question types slow you down most. · Practise full Decision Making sets under timed conditions on a desktop. · Review answer explanations after each timed set to adjust your pacing.
+- **Helpful to mention:** Which Decision Making question types are taking the longest? · How much time do you typically have left at the end of the subtest?
+- **Suggested wording:** "I keep running out of time on UCAT ANZ Decision Making questions. I have been using the official question bank and want a pacing strategy before test day. I would like help with timing and which question types to prioritise."
+- **Official sources:** `[1]` UCAT ANZ question banks and practice tests · `[2]` UCAT ANZ test format · `[3]` UCAT ANZ question tutorials (UCAT ANZ Consortium, reviewed 19 Dec 2026).
+
+#### 3. Vague brief — `help pls` (AI mode)
+
+**Panel output**
+
+- **Checklist:** Done — says what you want from the session. To add — add the subject or course; name the topic or task; mention what you've tried or where you're stuck.
+- **What we understood:** "The student has asked for help but has not specified what they need support with."
+- **Suggestions:** State the subject or topic you need help with. · Mention your year level and any upcoming assessments. · Describe what you have already tried and where you are stuck.
+- **Helpful to mention:** Which subject or topic do you need help with? · What year level are you in and what is your goal for this consultation? · What have you tried so far, and where are you getting stuck?
+- **Suggested wording:** "I would like to book a consultation, but I have not yet specified what I need help with. Please let me know what details to include so I can complete my booking."
+- **Official sources:** none matched — the panel shows "No matching official sources for this brief yet." Submitting the booking is still allowed; the checklist is advice, not a gate.
+
+#### 4. VCE English text response brief (fallback mode)
+
+**Brief**
+
+> VCE English text response essay on my set text — can you help me check my introduction and thesis before my SAC?
+
+**Panel output** (captured when the free model was temporarily unavailable; this is also what every brief shows when `OPENROUTER_API_KEY` is unset)
+
+- **Notice:** "AI suggestions aren't available right now. Use the checklist and official sources below to strengthen your brief."
+- **Checklist:** Done — subject, specific topic, session goal. To add — what you've tried or where you're stuck.
+- **Official sources:** `[1]` VCE English and EAL (VCAA, reviewed 19 Dec 2026). The relevance floor drops unrelated subjects that only matched generic words such as "SAC" or "check".
+- **Hidden in fallback:** **What we understood**, **Suggestions**, **Helpful to mention** and **Suggested wording**. The checklist, official sources, thumbs feedback row and "AI suggestions can be wrong…" disclaimer still render.
 
 ---
 
@@ -381,7 +447,7 @@ The brief notes styling is not a heavy deciding factor, so the implementation fa
 
 ### Pre-booking assistant decisions
 
-- **Curated retrieval first, no vector database.** `knowledge_docs` / `knowledge_chunks` hold 22 hand-picked official pages (VCAA study designs, UCAT ANZ, VTAC, ACARA and university study skills) as short original summaries. Retrieval is Postgres full-text search (`tsvector` + GIN) with OR-combined stemmed lexemes, a title/keyword boost and a relative relevance floor in `lib/assistant/sources.ts`. This adds no extension, embedding provider or external search service and keeps the whole stack in Supabase. Embeddings/hybrid search are a later upgrade if paraphrased questions start missing.
+- **Curated retrieval first, no vector database.** `knowledge_docs` / `knowledge_chunks` hold 22 hand-picked official pages (VCAA study designs, UCAT ANZ, VTAC, ACARA and university study skills) as short original summaries. Retrieval is Postgres full-text search (`tsvector` + GIN) with OR-combined stemmed lexemes, a title/keyword boost and a relative relevance floor in `lib/assistant/sources.ts` (rows below `max(0.5, 0.55 × topRank)` are dropped so cross-subject matches on generic words do not become sources). This adds no extension, embedding provider or external search service and keeps the whole stack in Supabase. Embeddings/hybrid search are a later upgrade if paraphrased questions start missing.
 - **Server-side OpenRouter streaming, provider-agnostic adapter.** `lib/assistant/openrouter.ts` calls the OpenRouter chat-completions API (`nvidia/nemotron-3.5-super-vl:free` by default, `OPENROUTER_MODEL` / `OPENROUTER_BASE_URL` overridable) with `stream: true`, `reasoning: { enabled: false }` (the hybrid model otherwise spends the whole output budget on hidden reasoning and returns no content) and a strict JSON schema (`summary`, `suggestions`, `clarifyingQuestions`, `draftReason`). If the upstream rejects `response_format` or the reasoning flag with a 400, the adapter retries without that parameter (at most three attempts). No browser SDK or provider key ships to the client, so CSP `connect-src 'self'` still holds. The route streams newline-delimited JSON (`context` → `delta` → `result`) so official sources and the deterministic checklist appear immediately and the summary types out; only the `summary` string is extracted from the partial JSON.
 - **Links are grounded by construction.** The model sees numbered excerpts and may only emit `[n]` numbers. The server picks at most four sources / six chunks, numbers them in retrieval order, resolves URLs from the database, checks them against an HTTPS official-host allowlist and drops any source the model did not receive. Markdown links and bare URLs in generated text are stripped in `parseModelFeedback`; the UI renders inline `[n]` markers as links only when they match a server citation and never turns other text into links. Output that fails Zod/JSON validation becomes a `fallback` result instead of an error.
 - **Deterministic checklist and graceful degradation.** `buildChecklist()` always checks four things (subject, specific topic/task, session goal, what was tried/stuck) without the model. Without `OPENROUTER_API_KEY`, on provider error/timeout (25 s), on invalid output or when the knowledge RPC fails, the endpoint still returns `context` + `fallback` result with the checklist and whatever official sources matched; booking is never blocked. Retrieval failure is logged and answers with no citations.
@@ -427,7 +493,7 @@ The brief notes styling is not a heavy deciding factor, so the implementation fa
 ```bash
 pnpm lint        # ESLint
 pnpm typecheck   # next typegen + tsc --noEmit
-pnpm test        # Vitest: 39 files passed, 458 passing tests (6 opt-in integration cases skipped)
+pnpm test        # Vitest: 39 files passed, 459 passing tests (6 opt-in integration cases skipped)
 pnpm build       # Next.js production build
 
 # Requires the local Supabase stack to be running:
@@ -436,7 +502,7 @@ pnpm test:integration # opt-in Vitest checks through real local PostgREST/Auth (
 pnpm test:e2e         # Playwright Chromium E2E: 6 tests across desktop-1440 and mobile-390 (run `pnpm db:reset` first)
 ```
 
-**Vitest — 458 passing tests across 39 files (plus the skipped opt-in integration file)**
+**Vitest — 459 passing tests across 39 files (plus the skipped opt-in integration file)**
 
 - **Validation, pagination and redirect safety:** trimming, limits at and one over the boundaries, missing/non-string fields, wall-clock `localStart` + IANA `timeZone` validation (rejects offsets/legacy `scheduledAt`/invalid calendar values), strict rejection of unknown or client-owned fields, single-shape PATCH payloads, UUID params, pagination query bounds and defaults, `page` param parsing/clamping and offset maths, `zodFieldErrors` grouping, locale/timezone formatting including day-boundary cases and invalid input, and `safeNextPath` (tab/newline/NUL control-character bypass attempts, dot-segment normalisation into `//host`, percent-encoded separators, same-origin dot-segment normalisation).
 - **Scheduling/timezone helpers (`lib/scheduling/*.test.ts`):** valid IANA zone checks, `YYYY-MM-DDTHH:mm` calendar validity (30 February, hour 24, minute 60), Melbourne/New York DST offsets across the year, nonexistent spring-forward rejection, deterministic repeated fall-back resolution, instant→local round-trips, zoned weekday/parts and zone abbreviations; default policy normalisation, future/exact-now boundary, minimum notice boundary, horizon, closed weekdays, opening hours including overruns past close, duration bounds, database violation mapping for `23514`/`23P01`; slot generation excluding notice/closed/horizon/DST-gap slots, selectable-day logic, time label/weekday formatting.

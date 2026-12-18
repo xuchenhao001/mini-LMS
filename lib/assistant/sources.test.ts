@@ -131,6 +131,17 @@ describe("selectSources", () => {
     expect(noiseOnly).toEqual([]);
   });
 
+  it("drops cross-subject matches far below the top rank", () => {
+    const selected = selectSources([
+      row({ slug: "vce-english-eal", chunk_id: "e1", rank: 3.4 }),
+      row({ slug: "vce-mathematical-methods", chunk_id: "m1", rank: 1.5 }),
+      row({ slug: "vce-general-mathematics", chunk_id: "m2", rank: 1.2 }),
+    ]);
+    expect(selected.map((source) => source.citation.slug)).toEqual([
+      "vce-english-eal",
+    ]);
+  });
+
   it("deduplicates repeated chunk rows and ignores empty input", () => {
     const rows = [
       row({ slug: "methods", chunk_id: "m1" }),

@@ -15,7 +15,7 @@ const GOAL_PATTERN =
   /\b(help|understand|understanding|explain|explanation|improve|improving|prepare|preparing|preparation|practi[cs]e|practi[cs]ing|revise|revising|revision|review|feedback|check|go through|work through|plan|planning|strategy|strategies|confidence|get better|better at|ready for|learn|master|structure|approach|how to|why)\b/i;
 
 const CONTEXT_PATTERN =
-  /\b(tried|try(?:ing)?|attempt(?:ed|s|ing)?|stuck|confused|confusing|don'?t (?:get|understand)|do not (?:get|understand)|not sure|struggl\w*|mistake\w*|wrong|failed|keeps? getting|keep getting|practi[cs]ed|past (?:paper|exam)s?|homework|draft|working (?:on|through)|did badly|lost marks|got wrong|already)\b/i;
+  /\b(tried|try(?:ing)?|attempt(?:ed|s|ing)?|stuck|confused|confusing|don'?t (?:get|understand)|do not (?:get|understand)|not sure|struggl\w*|mistake\w*|wrong|failed|keeps? getting|keep getting|practi[cs]ed|been using|using|past (?:paper|exam)s?|homework|draft|working (?:on|through)|did badly|lost marks|got wrong|already)\b/i;
 
 export function buildChecklist(brief: string): ChecklistItem[] {
   const text = brief.trim();

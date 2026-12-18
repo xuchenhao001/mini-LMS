@@ -90,6 +90,14 @@ describe("buildChecklist", () => {
   it("uses the question mark or length as a specificity signal", () => {
     expect(
       byId(
+        buildChecklist(
+          "UCAT Decision Making — I keep running out of time on Decision Making questions because I've been using the official question bank without a timing plan.",
+        ),
+      ).context,
+    ).toBe("good");
+
+    expect(
+      byId(
         buildChecklist("How do I find the derivative of a quotient?"),
       ).topic,
     ).toBe("good");
