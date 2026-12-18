@@ -25,9 +25,9 @@ That left several correctness gaps:
    IANA zone the booking was made in) and `duration_minutes`.
 2. **API contract.** Create and reschedule accept a wall-clock `localStart`
    (`YYYY-MM-DDTHH:mm`) plus an IANA `timeZone`. The server resolves it to UTC
-   with a DST-aware library; nonexistent spring-forward times are rejected with
-   a specific 422 error and repeated fall-back times resolve deterministically
-   to the earlier occurrence. A legacy `scheduledAt` body is rejected.
+   with IANA `Intl` offset sampling (candidate round-trip validation);
+   nonexistent spring-forward times are rejected with a specific 422 error and
+   repeated fall-back times resolve deterministically to the earlier occurrence. A legacy `scheduledAt` body is rejected.
 3. **Single policy source.** `public.scheduling_settings` holds one row:
    `time_zone` (default `Australia/Melbourne`), opening hours (default
    Mon–Sat 08:00–20:00), minimum notice (60 minutes), maximum horizon

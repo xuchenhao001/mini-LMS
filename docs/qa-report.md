@@ -12,7 +12,7 @@
 > token cleanup, jsdom Testing Library + axe component tests, Playwright E2E
 > (`pnpm test:e2e`, 6 tests across desktop/mobile and browser timezones), CI and
 > Renovate configuration were added. Final verification for this revision:
-> `pnpm lint`, `pnpm typecheck`, `pnpm test` (39 files passed, 458 tests, 6
+> `pnpm lint`, `pnpm typecheck`, `pnpm test` (39 files passed, 459 tests, 6
 > integration cases skipped by default), `pnpm build`, `pnpm db:test` (125/125),
 > `pnpm test:integration` (6/6) and `pnpm test:e2e` (6/6) all pass locally; the
 > GitHub Actions workflow is configured for CI but was not executed locally.

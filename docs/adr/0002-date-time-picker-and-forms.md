@@ -31,14 +31,17 @@ forms, and had no browser-level tests for interactive controls.
    `fieldTextareaClass`) wrapping the shadcn `Field` primitives. Every form
    (login, signup, booking, reschedule) uses it for label/control/hint/error
    wiring and `aria-describedby`/`aria-labelledby` ids.
-4. Wall-clock conversions live in `lib/scheduling/zoned.ts` using `date-fns` +
-   `@date-fns/tz` (`TZDate`), with explicit calendar-date validation and
-   round-trip detection of DST gaps. Components never parse a local datetime
-   with `new Date("YYYY-MM-DDTHH:mm")`.
+4. Wall-clock conversions live in `lib/scheduling/zoned.ts` using `Intl`
+   offset sampling around the target wall time (candidate UTC instants are
+   round-tripped through the IANA zone), with explicit calendar-date validation.
+   This rejects nonexistent DST gaps and deterministically picks the earlier
+   occurrence for repeated fall-back times across Node/ICU versions and
+   platforms. Components never parse a local datetime with
+   `new Date("YYYY-MM-DDTHH:mm")`.
 
 ## Consequences
 
-- New runtime dependencies (`react-day-picker`, `date-fns`, `@date-fns/tz`)
+- Calendar runtime dependencies (`react-day-picker`, `date-fns`, `@date-fns/tz`)
   and dev test dependencies (Testing Library, jsdom, axe-core, Playwright).
 - Picker behaviour is covered by jsdom component tests (including axe and
   keyboard/Escape/disabled-day checks) and Playwright E2E at 1440px and 390px

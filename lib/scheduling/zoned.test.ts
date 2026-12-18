@@ -87,11 +87,18 @@ describe("localStartToInstant", () => {
     });
   });
 
-  it("resolves a repeated fall-back local time deterministically to the earlier occurrence", () => {
-    // Australia/Melbourne DST ends 2030-04-07: 03:00 returns to 02:00.
+  it("resolves repeated fall-back local times deterministically to the earlier occurrence", () => {
+    // Australia/Melbourne DST ends 2030-04-07: 03:00 AEDT returns to 02:00 AEST.
+    // 02:30 occurs at +11 (15:30Z) and +10 (16:30Z); the earlier instant wins.
     expect(localStartToInstant("2030-04-07T02:30", MELBOURNE)).toEqual({
       ok: true,
       iso: "2030-04-06T15:30:00.000Z",
+    });
+    // America/New_York DST ends 2030-11-03: 02:00 EDT returns to 01:00 EST.
+    // 01:30 occurs at -4 (05:30Z) and -5 (06:30Z); the earlier instant wins.
+    expect(localStartToInstant("2030-11-03T01:30", NEW_YORK)).toEqual({
+      ok: true,
+      iso: "2030-11-03T05:30:00.000Z",
     });
   });
 

@@ -1,16 +1,17 @@
-import { TZDate } from "@date-fns/tz";
-import { format } from "date-fns";
-
 /**
  * Wall-clock timezone helpers shared by Server and Client Components.
  *
  * Stored instants are UTC ISO strings; a booking also records the IANA
  * timezone it was made in. Local wall-clock strings ("YYYY-MM-DDTHH:mm") are
  * only ever interpreted against an explicit IANA timezone — never against the
- * runtime's (server or browser) local timezone.
+ * runtime's (server or browser) local timezone, and never relying on
+ * platform-specific DST ambiguity behaviour.
  */
 
 const LOCAL_START_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
 type LocalStartParts = {
   year: number;
@@ -34,14 +35,31 @@ type LocalStartResolution =
   | { ok: true; iso: string }
   | { ok: false; reason: "invalid" | "nonexistent" | "invalid_time_zone" };
 
+const pad = (value: number) => String(value).padStart(2, "0");
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat | null {
+  const cached = formatterCache.get(timeZone);
+  if (cached) return cached;
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formatterCache.set(timeZone, formatter);
+    return formatter;
+  } catch {
+    return null;
+  }
+}
+
 export function isValidTimeZone(value: string): boolean {
   if (!value || value.length > 64) return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value }).format(0);
-    return true;
-  } catch {
-    return false;
-  }
+  return formatterFor(value) !== null;
 }
 
 export function parseLocalStart(value: string): LocalStartParts | null {
@@ -72,69 +90,11 @@ export function parseLocalStart(value: string): LocalStartParts | null {
   return { year, month, day, hour, minute };
 }
 
-/**
- * Converts an explicit wall-clock time in an IANA timezone to a UTC ISO
- * instant. Nonexistent local times (the DST spring-forward gap) are rejected;
- * repeated fall-back times resolve to the earlier occurrence.
- */
-export function localStartToInstant(
-  localStart: string,
-  timeZone: string,
-): LocalStartResolution {
-  const parts = parseLocalStart(localStart);
-  if (!parts) return { ok: false, reason: "invalid" };
-  if (!isValidTimeZone(timeZone)) {
-    return { ok: false, reason: "invalid_time_zone" };
-  }
+function zonedPartsAt(instantMs: number, timeZone: string): ZonedParts | null {
+  const formatter = formatterFor(timeZone);
+  if (!formatter) return null;
 
-  let zoned: TZDate;
-  try {
-    zoned = TZDate.tz(
-      timeZone,
-      parts.year,
-      parts.month - 1,
-      parts.day,
-      parts.hour,
-      parts.minute,
-    );
-  } catch {
-    return { ok: false, reason: "invalid_time_zone" };
-  }
-
-  // date-fns TZDate silently shifts nonexistent local times forward; detect
-  // that by round-tripping the wall-clock value in the same timezone.
-  const roundTrip = format(zoned, "yyyy-MM-dd'T'HH:mm");
-  if (roundTrip !== localStart) {
-    return { ok: false, reason: "nonexistent" };
-  }
-
-  return { ok: true, iso: new Date(zoned.getTime()).toISOString() };
-}
-
-/** Formats a UTC ISO instant as "YYYY-MM-DDTHH:mm" in the given IANA timezone. */
-export function instantToLocalStart(iso: string, timeZone: string): string {
-  const instant = new Date(iso);
-  if (Number.isNaN(instant.getTime()) || !isValidTimeZone(timeZone)) return "";
-
-  const zoned = new TZDate(instant.getTime(), timeZone);
-  return format(zoned, "yyyy-MM-dd'T'HH:mm");
-}
-
-/** Extracts wall-clock calendar parts of an instant in an IANA timezone. */
-export function getZonedParts(iso: string, timeZone: string): ZonedParts | null {
-  const instant = new Date(iso);
-  if (Number.isNaN(instant.getTime()) || !isValidTimeZone(timeZone)) return null;
-
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(instant);
-
+  const parts = formatter.formatToParts(new Date(instantMs));
   const values: Record<string, number> = {};
   for (const part of parts) {
     if (part.type !== "literal") values[part.type] = Number(part.value);
@@ -164,6 +124,95 @@ export function getZonedParts(iso: string, timeZone: string): ZonedParts | null 
     minute,
     weekday: utcDay === 0 ? 7 : utcDay,
   };
+}
+
+function wallClockAt(instantMs: number, timeZone: string): string | null {
+  const parts = zonedPartsAt(instantMs, timeZone);
+  if (!parts) return null;
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
+}
+
+/** Timezone offset (local minus UTC) in minutes at a given instant. */
+function offsetMinutesAt(instantMs: number, timeZone: string): number | null {
+  const parts = zonedPartsAt(instantMs, timeZone);
+  if (!parts) return null;
+  const asUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+  );
+  const truncatedInstant = Math.floor(instantMs / MINUTE_MS) * MINUTE_MS;
+  return Math.round((asUtc - truncatedInstant) / MINUTE_MS);
+}
+
+/**
+ * Converts an explicit wall-clock time in an IANA timezone to a UTC ISO
+ * instant.
+ *
+ * The offset is sampled around the target wall time (covering DST
+ * transitions), each distinct offset produces a candidate UTC instant, and
+ * only candidates that format back to the same wall clock are accepted. This
+ * rejects nonexistent spring-forward times and deterministically picks the
+ * earlier occurrence for repeated fall-back times regardless of the runtime's
+ * ICU/Node version.
+ */
+export function localStartToInstant(
+  localStart: string,
+  timeZone: string,
+): LocalStartResolution {
+  const parts = parseLocalStart(localStart);
+  if (!parts) return { ok: false, reason: "invalid" };
+  if (!isValidTimeZone(timeZone)) {
+    return { ok: false, reason: "invalid_time_zone" };
+  }
+
+  const wallAsUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+  );
+  const offsets = new Set<number>();
+  // Sample offsets across a ±36h window so transitions near the target time
+  // (including half-hour/2-hour shifts) yield all candidate offsets.
+  for (const hours of [-36, -24, -12, 0, 12, 24, 36]) {
+    const offset = offsetMinutesAt(wallAsUtc + hours * HOUR_MS, timeZone);
+    if (offset !== null) offsets.add(offset);
+  }
+  if (offsets.size === 0) return { ok: false, reason: "invalid_time_zone" };
+
+  const candidates: number[] = [];
+  for (const offset of offsets) {
+    const candidate = wallAsUtc - offset * MINUTE_MS;
+    if (wallClockAt(candidate, timeZone) === localStart) {
+      candidates.push(candidate);
+    }
+  }
+  if (candidates.length === 0) {
+    return { ok: false, reason: "nonexistent" };
+  }
+
+  // For repeated fall-back times, the earlier occurrence has the larger UTC
+  // offset and therefore the smaller UTC timestamp.
+  return { ok: true, iso: new Date(Math.min(...candidates)).toISOString() };
+}
+
+/** Formats a UTC ISO instant as "YYYY-MM-DDTHH:mm" in the given IANA timezone. */
+export function instantToLocalStart(iso: string, timeZone: string): string {
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime()) || !isValidTimeZone(timeZone)) return "";
+  return wallClockAt(instant.getTime(), timeZone) ?? "";
+}
+
+/** Extracts wall-clock calendar parts of an instant in an IANA timezone. */
+export function getZonedParts(iso: string, timeZone: string): ZonedParts | null {
+  const instant = new Date(iso);
+  if (Number.isNaN(instant.getTime())) return null;
+  if (!isValidTimeZone(timeZone)) return null;
+  return zonedPartsAt(instant.getTime(), timeZone);
 }
 
 /** Short timezone label such as "AEST" / "AEDT" for the instant and zone. */

@@ -334,7 +334,7 @@ Rules enforced across UI, API and database:
 
 - PostgreSQL stores `scheduled_at` as `timestamptz` (UTC instant); Supabase returns UTC ISO strings. Consultations also store `time_zone` (validated IANA zone) and `duration_minutes`; display uses the stored booking zone, never the viewer's device zone.
 - Guards, policy and user/org configuration: the UI renders a composed shadcn `DateTimePicker` (`Popover` + `Calendar` + time-slot buttons) whose disabled days/slots and displayed hours/zone come from `scheduling_settings` (`get_scheduling_settings()`). It emits wall-clock `YYYY-MM-DDTHH:mm` in the policy timezone; no `datetime-local` input remains.
-- Conversion: `lib/scheduling/zoned.ts` uses `date-fns` + `@date-fns/tz` (`TZDate`) and round-trip checks to resolve local wall time to UTC. Nonexistent spring-forward times return a specific 422 (`fieldErrors.localStart`); repeated fall-back times resolve deterministically to the earlier occurrence. The API never parses wall time with the runtime's local timezone.
+- Conversion: `lib/scheduling/zoned.ts` resolves local wall time to UTC by sampling IANA `Intl` offsets around the target time, generating candidate UTC instants and accepting only those that round-trip to the same wall clock. Nonexistent spring-forward times return a specific 422 (`fieldErrors.localStart`); repeated fall-back times deterministically choose the earlier occurrence regardless of Node/ICU version. The API never parses wall time with the runtime's local timezone.
 - Policy validation: the server reloads `scheduling_settings` via RPC and validates future, minimum notice (60 min default), horizon (180 days default), open weekdays/hours (`Australia/Melbourne` Mon–Sat 08:00–20:00 default), duration bounds and slot step before insertion; the client runs the same pure checks for immediate feedback. `enforce_consultation_policy()` independently enforces the rules for authenticated database writes and raises `23P01` on overlap with the caller's other active scheduled rows. Legacy/trusted seed rows without `auth.uid()` remain exempt from user-policy checks.
 - Rendering: `<LocalDateTime>` / `<LocalDateBadge>` format deterministically in `en-AU` with the explicit booking `timeZone` (including AEST/AEDT) on both server and client; there is no UTC fallback or post-hydration swap. `formatZonedDateTime` uses `Intl.DateTimeFormat` with `timeZoneName: "short"`.
 - Idempotency: `POST /api/consultations` accepts `Idempotency-Key` (≤200 chars); `get_idempotent_booking` returns the caller's earlier booking (200) and `remember_booking_idempotency_key` stores new keys after insert. The booking form keeps one key across network/5xx retries and clears it after field-level corrections.
@@ -615,6 +615,8 @@ No other runtime env vars are required. The Supabase service-role key is never u
 
 ### 10.3 Hosted deployment checklist
 
+Production releases are automated by `.github/workflows/ci.yml`: after CI passes on `main`, it runs `supabase db push --remote` then builds/deploys the prebuilt Vercel production artifact; Vercel auto-deploy for `main` is disabled in `vercel.json` so migrations run first. See [`docs/cicd.md`](cicd.md) for required GitHub environment secrets (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, classic `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`), branch protection and rotation steps.
+
 1. Create a Supabase project; apply every migration under `supabase/migrations` (e.g. `supabase db push --remote`). Never include `seed.sql` on hosted/shared projects.
 2. Set Auth Site URL to the deployed origin and add `/auth/callback` to the Redirect URLs.
 3. Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and (recommended) `NEXT_PUBLIC_SITE_URL` on the hosting platform. Optionally add server-only `OPENROUTER_API_KEY` (and `OPENROUTER_MODEL` / `OPENROUTER_BASE_URL` if needed) to enable AI suggestions; without it the brief assistant runs in fallback mode.
@@ -778,7 +780,7 @@ tests/setup.ts (Testing Library cleanup, jest-dom, jsdom shims)
 tests/integration/postgrest.integration.test.ts (opt-in, local only)
 e2e/booking.spec.ts (Playwright, desktop 1440 + mobile 390, browser timezone variation)
 playwright.config.ts, vitest.config.mts
-.github/workflows/ci.yml, renovate.json
+.github/workflows/ci.yml, renovate.json, vercel.json, docs/cicd.md
 docs/architecture.md, docs/openapi.yaml, docs/roadmap.md, docs/adr/0001-scheduling-contract.md, docs/adr/0002-date-time-picker-and-forms.md
 DESIGN.md
 README.md
