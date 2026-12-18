@@ -1,64 +1,10 @@
-# ADR 0001 — Scheduling contract, timezone model and booking policy
+# ADR 0001 — Scheduling contract and timezone model
 
-Date: 2026-12-19
-Status: Accepted (breaking API and schema change)
+Status: Accepted (2026-12-19). The enforced rules live in the scheduling migration, pgTAP tests, scheduling unit tests, API route tests, and OpenAPI contract; this ADR records why the model was chosen.
 
-## Context
-
-The original booking form and reschedule dialog used native
-`<input type="datetime-local">` fields and submitted an ISO instant. The
-database stored only `scheduled_at` with a trigger rejecting past timestamps.
-That left several correctness gaps:
-
-- the intended wall-clock timezone was never recorded, so rendering used the
-  viewer's device timezone (or a UTC fallback before hydration);
-- `new Date("YYYY-MM-DDTHH:mm")` silently normalises nonexistent DST times and
-  picks an arbitrary offset for repeated fall-back hours;
-- any future instant was accepted: no opening hours, minimum notice, booking
-  horizon, duration or duplicate/overlap protection;
-- retried create requests could double-book.
-
-## Decision
-
-1. **Storage and wire model.** `scheduled_at timestamptz` remains the single
-   authoritative UTC instant. Consultations also store `time_zone` (validated
-   IANA zone the booking was made in) and `duration_minutes`.
-2. **API contract.** Create and reschedule accept a wall-clock `localStart`
-   (`YYYY-MM-DDTHH:mm`) plus an IANA `timeZone`. The server resolves it to UTC
-   with IANA `Intl` offset sampling (candidate round-trip validation);
-   nonexistent spring-forward times are rejected with a specific 422 error and
-   repeated fall-back times resolve deterministically to the earlier occurrence. A legacy `scheduledAt` body is rejected.
-3. **Single policy source.** `public.scheduling_settings` holds one row:
-   `time_zone` (default `Australia/Melbourne`), opening hours (default
-   Mon–Sat 08:00–20:00), minimum notice (60 minutes), maximum horizon
-   (180 days), duration bounds (default/min 30/max 120 minutes) and slot step
-   (15 minutes). Signed-in clients read it only through the
-   `get_scheduling_settings()` RPC; it is changed by trusted SQL only.
-4. **Defense in depth.** The `enforce_consultation_policy` trigger enforces the
-   same rules for authenticated writes, including per-student overlap exclusion
-   (`23P01` for overlapping active `scheduled` rows) and timezone validity.
-   The API pre-validates with the same policy so users get field-level errors.
-   Trusted/owner seed writes without an end-user JWT skip user-policy checks.
-   Status-only updates (complete/incomplete/cancel) do not fire the schedule
-   trigger, so reopening a past completed consultation is still allowed.
-5. **Idempotency.** `POST /api/consultations` accepts an `Idempotency-Key`
-   header (≤ 200 chars). Keys are scoped to the authenticated user, stored
-   server-side, and replays return the original booking with `200` instead of
-   inserting again. The browser generates one key per logical attempt and
-   reuses it after network/5xx failures.
-6. **Presentation contract.** Display always specifies a zone. The booking and
-   dashboard treat the stored booking timezone as the primary display zone and
-   render deterministic Australian English markup on both server and client —
-   no UTC fallback flash or hydration swap. A `datetime-local` input is no
-   longer used anywhere.
-
-## Consequences
-
-- Existing rows are backfilled with the default timezone/duration by the
-  migration defaults; no data loss.
-- API consumers sending `scheduledAt` must switch to `localStart` + `timeZone`.
-- Policy changes are made in `public.scheduling_settings` (trusted SQL); the
-  API and UI read the updated values on the next request, and the database
-  trigger enforces them immediately.
-- If product needs tutor-specific availability or real slot inventory, add a
-  new migration/table and keep this policy as the outer constraint.
+- Store the booking's UTC instant (`scheduled_at`) together with the IANA `time_zone` and `duration_minutes` it was made in. UTC alone loses the intended wall clock; wall clock alone is ambiguous across DST.
+- Accept a wall-clock `localStart` plus `timeZone` at the API, never a pre-resolved instant. Resolve with explicit DST handling: reject nonexistent spring-forward times and choose the earlier occurrence for repeated fall-back times, independent of runtime locale/ICU ambiguity.
+- Keep one policy row in `scheduling_settings` as the single source for timezone, opening hours, notice, horizon, duration bounds, and slot step, enforced both in the API for field errors and in a database trigger for defense in depth, including per-student overlap exclusion.
+- Make booking creation retry-safe with per-user idempotency keys stored server-side; browsers reuse a key across retries of the same logical attempt.
+- Display times only in an explicit zone (the booking's zone), with deterministic locale output on server and client; never rely on the viewer's device timezone or a UTC fallback render.
+- If tutor-specific availability or slot inventory is needed later, add explicit tables and keep this scheduling policy as the outer constraint.

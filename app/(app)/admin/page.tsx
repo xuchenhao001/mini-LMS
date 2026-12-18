@@ -106,7 +106,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       label: "Cancelled",
       value: counts.cancelled,
       icon: Ban,
-      tile: "bg-brand-sand text-[#7a4a43]",
+      tile: "bg-brand-sand text-status-cancelled",
     },
   ];
 
