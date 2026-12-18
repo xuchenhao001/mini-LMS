@@ -6,12 +6,9 @@ import {
   DEFAULT_CONSULTATIONS_PAGE_SIZE,
   firstFieldError,
   idParamSchema,
-  isFutureInstant,
-  isFutureScheduleViolation,
   listConsultationsQuerySchema,
   MAX_CONSULTATIONS_OFFSET,
   MAX_CONSULTATIONS_PAGE_SIZE,
-  PAST_SCHEDULE_MESSAGE,
   updateConsultationSchema,
   zodFieldErrors,
 } from "@/lib/consultations/validation";
@@ -292,28 +289,6 @@ describe("updateConsultationSchema", () => {
   });
 });
 
-describe("isFutureInstant", () => {
-  const now = Date.parse("2030-06-15T10:00:00.000Z");
-
-  it("accepts an instant strictly after now", () => {
-    expect(isFutureInstant("2030-06-15T10:00:01.000Z", now)).toBe(true);
-  });
-
-  it("rejects the current instant and the past", () => {
-    expect(isFutureInstant("2030-06-15T10:00:00.000Z", now)).toBe(false);
-    expect(isFutureInstant("2030-06-15T09:59:59.000Z", now)).toBe(false);
-  });
-
-  it("returns false for unparseable input instead of throwing", () => {
-    expect(isFutureInstant("not-a-date", now)).toBe(false);
-    expect(isFutureInstant("", now)).toBe(false);
-  });
-
-  it("exposes a plain message for the API and client", () => {
-    expect(PAST_SCHEDULE_MESSAGE).toBe("Choose a date and time in the future.");
-  });
-});
-
 describe("zodFieldErrors and firstFieldError", () => {
   it("groups multiple issues for the same field and uses 'form' for root issues", () => {
     const schema = z
@@ -406,27 +381,3 @@ describe("listConsultationsQuerySchema", () => {
   });
 });
 
-describe("isFutureScheduleViolation", () => {
-  it("matches only the 23514 check violation raised by the future-time trigger", () => {
-    expect(
-      isFutureScheduleViolation({
-        code: "23514",
-        message: "Choose a date and time in the future.",
-      }),
-    ).toBe(true);
-    expect(
-      isFutureScheduleViolation({
-        code: "23514",
-        message: "check constraint violated",
-      }),
-    ).toBe(false);
-    expect(
-      isFutureScheduleViolation({
-        code: "42501",
-        message: "Choose a date and time in the future.",
-      }),
-    ).toBe(false);
-    expect(isFutureScheduleViolation(null)).toBe(false);
-    expect(isFutureScheduleViolation(undefined)).toBe(false);
-  });
-});

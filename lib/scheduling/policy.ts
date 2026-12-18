@@ -87,7 +87,7 @@ export function durationForPolicy(policy: SchedulingPolicy): number {
   return policy.defaultDurationMinutes;
 }
 
-export type BookingPolicyIssue = {
+type BookingPolicyIssue = {
   field: "scheduledAt";
   message: string;
 };
@@ -164,7 +164,7 @@ export function validateBookingSchedule(options: {
   return [];
 }
 
-export type ScheduleViolationMapping = {
+type ScheduleViolationMapping = {
   code: "validation_error" | "conflict";
   status: 409 | 422;
   message: string;

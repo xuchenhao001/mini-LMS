@@ -12,7 +12,7 @@ export const fieldControlClass =
 export const fieldTextareaClass =
   "min-h-32 rounded-xl border-brand-navy/15 bg-brand-cream/40 px-3.5 py-3 text-base leading-relaxed text-brand-navy placeholder:text-brand-muted/55 focus-visible:border-brand-blue focus-visible:bg-white";
 
-export type FieldControlProps = {
+type FieldControlProps = {
   id: string;
   "aria-invalid": boolean;
   "aria-describedby": string | undefined;

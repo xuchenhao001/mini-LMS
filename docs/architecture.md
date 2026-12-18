@@ -609,7 +609,7 @@ No other runtime env vars are required. The Supabase service-role key is never u
 - `supabase/config.jsonc`: `project_id: contour-mini-lms`, API port `54321`, DB port `54322`, Studio `54323`, local SMTP/Mailpit `54324`, Auth `site_url: http://localhost:3000`, additional redirect URLs for `localhost:3000/**` and `127.0.0.1:3000/**`, `enable_confirmations: false`, `minimum_password_length: 8` (matching the sign-up validation), seed path `./seed.sql`.
 - `supabase start` starts containers; the Supabase CLI shells out to `docker`, so the `docker` CLI must be on `PATH`. With CLI 3.6 and `db.major_version: 17`, `supabase start` requests `public.ecr.aws/supabase/postgrest:v17.2`; if that tag is not published in your registry mirror, tag the available `postgrest:v17.2-middleware` image locally as `public.ecr.aws/supabase/postgrest:v17.2` first (the CLI then uses the cached local image).
 - `supabase db reset` drops and recreates the local database from every file in `supabase/migrations` in order, then runs `supabase/seed.sql`.
-- `supabase test db` (`pnpm db:test`) runs the pgTAP suites in `supabase/tests/` (124 assertions: 92 in `consultations_rls.test.sql`, 32 in `assistant.test.sql`).
+- `supabase test db` (`pnpm db:test`) runs the pgTAP suites in `supabase/tests/` (125 assertions: 92 in `consultations_rls.test.sql`, 32 in `assistant.test.sql`).
 - `pnpm test:integration` reads the local API URL + publishable key from `supabase status -o json` and runs the opt-in Vitest suite against real local Gotrue/PostgREST; it refuses non-local URLs.
 - Studio at `http://127.0.0.1:54323` can inspect tables, policies and SQL results. The demo seed passwords are local-only.
 
@@ -630,7 +630,7 @@ No other runtime env vars are required. The Supabase service-role key is never u
 
 ## 11. Verification and testing strategy
 
-### 11.1 Automated tests (Vitest — 455 passing tests across 37 files; opt-in integration file skipped by default)
+### 11.1 Automated tests (Vitest — 458 passing tests across 39 files; opt-in integration file skipped by default)
 
 | Test file(s) | Coverage |
 | --- | --- |
@@ -641,16 +641,16 @@ No other runtime env vars are required. The Supabase service-role key is never u
 | `app/auth/callback/route.test.ts`, `lib/auth/redirect.test.ts` | Missing code, successful exchange, safe relative `next` with query string, origin preservation, configured `NEXT_PUBLIC_SITE_URL` redirects, unsafe redirect targets (absolute, protocol-relative, backslash, `javascript:`, tab/newline/CR/NUL/DEL control characters, dot-segment inputs that normalise to `//host`), safe same-origin dot-segment normalisation, percent-encoded separators, failed exchange logging and error redirect. |
 | `lib/supabase/server.test.ts`, `lib/supabase/proxy.test.ts` | Server client cookie adapter + `HttpOnly`/`SameSite=Lax`/`Secure` cookie options (production flag) (`getAll`, `setAll`, swallowed write failures in Server Components, missing env error) and proxy session refresh (claims call, refreshed cookies on response/request with hardened options, repeated `setAll`, cache headers, missing env error). |
 | `lib/consultations/client.test.ts` | Fetch wrapper: POST/PATCH shape, same-origin credentials, URL encoding, error envelope propagation, malformed/non-JSON/primitive payloads, 204/empty responses and network failures. |
-| `lib/consultations/validation.test.ts`, `lib/consultations/pagination.test.ts` | Trimming, wall-clock `localStart` + IANA `timeZone` validation (offsets/legacy `scheduledAt`/impossible calendar values rejected), blank/length boundaries, missing/non-string values, strict unknown-field rejection, single-shape PATCH payloads, status enum, UUID param validation, pagination query bounds/defaults, `parsePageParam`/`pageToOffset`/`totalPages` (clamping, repeat params, offset cap), `isFutureScheduleViolation`, `zodFieldErrors` grouping and `firstFieldError`. |
+| `lib/consultations/validation.test.ts`, `lib/consultations/pagination.test.ts` | Trimming, wall-clock `localStart` + IANA `timeZone` validation (offsets/legacy `scheduledAt`/impossible calendar values rejected), blank/length boundaries, missing/non-string values, strict unknown-field rejection, single-shape PATCH payloads, status enum, UUID param validation, pagination query bounds/defaults, `parsePageParam`/`pageToOffset`/`totalPages` (clamping, repeat params, offset cap), `zodFieldErrors` grouping and `firstFieldError`. |
 | `lib/consultations/format.test.ts`, `lib/consultations/ics.test.ts` | Locale/timezone formatting including day-boundary timezones and invalid placeholders; iCalendar text escaping, UTF-8 75-octet folding with CRLF continuation, deterministic UTC DTSTART/DTEND from `scheduled_at` + duration, CONFIRMED/CANCELLED status and safe filenames. |
 | `lib/scheduling/zoned.test.ts`, `lib/scheduling/policy.test.ts`, `lib/scheduling/slots.test.ts` | IANA zone validation; wall-clock parsing/calendar checks; Melbourne/New York DST offsets across the year; spring-forward nonexistent times rejected; fall-back repeated time resolves to earlier occurrence; instant round trips, zoned parts/weekday and AEST/AEDT abbreviations; policy normalisation, future/notice/horizon/weekday/hours/duration validation, DB violation mapping; slot generation (45 slots/day, notice filtering, closed days/horizon, DST gap skip), selectable-day logic, time/weekday/hours formatting. |
 | `components/consultations/date-time-picker.test.tsx`, `components/consultations/booking-form.test.tsx`, `components/consultations/local-date-time.test.tsx`, `components/ui/form-field.test.tsx` | jsdom + Testing Library + jest-dom + axe-core: FormField label/hint/error aria ids; picker trigger aria/placeholder/committed value display, calendar open/disabled Sunday/day + time group selection commits `localStart`, today notice filtering, Escape close/focus return, Clear, axe zero violations, `validatePickerValue` policy/DST messages; LocalDateTime/LocalDateBadge booking-timezone deterministic rendering (AEST/AEDT, New York GMT-4/EDT, no UTC fallback); BookingForm required validation/focus, payload + Idempotency-Key header/redirect, server overlap field error, network retry reuses key. |
 | `lib/assistant/*.test.ts`, `app/api/assistant/**/route.test.ts`, `components/consultations/brief-assistant.test.tsx` | Brief/feedback schemas; checklist heuristics; source grouping/caps, relevance floor, dedupe and official-host allowlist; incremental summary extraction (escapes, unicode, fences, malformed escapes); model-output parsing/cleanup/truncation; prompt delimiter neutralisation; OpenRouter adapter (default model/env overrides, request body + strict JSON schema, SSE parse including chunk-split lines and multibyte UTF-8, `[DONE]`, non-stream JSON fallback, sequential schema/reasoning rejection retries, error mapping, abort/network/empty handling); browser NDJSON client and feedback POST; brief route guards/events/AI result/fallback on unconfigured, provider error, invalid output, partial-stream provider failure, client-disconnect abort, retrieval failure and citation URL filtering; feedback route guards, owner derivation, rating mapping and insert failure; `BriefAssistant` pending/streaming-delta/result/apply-draft/thumbs/feedback-failure/fallback/error/redirect/stale/re-check states. |
 | `tests/integration/postgrest.integration.test.ts` (opt-in via `pnpm test:integration`) | 6 real local Gotrue/PostgREST checks: sign-in for seeded Mia/Leo/Admin, RLS read scoping, counts/list parity (including admin personal zero-vs-global check), pagination/order, real insert/update path (column grants, forged owner, overlap `23P01`, policy `23514`, terminal cancellation, admin read-only), rate-limit RPC grants/quotas/anonymous denial, RPC-only `get_scheduling_settings()` and direct-table denial for settings/idempotency keys. |
 
-### 11.2 Database tests (pgTAP — 124 assertions)
+### 11.2 Database tests (pgTAP — 125 assertions)
 
-`supabase/tests/consultations_rls.test.sql` (92 assertions) runs in a rolled-back transaction with isolated fixture UUIDs and is executed with `pnpm db:test` against the running local stack; all 124 assertions pass after `pnpm db:reset`. It asserts:
+`supabase/tests/consultations_rls.test.sql` (93 assertions) runs in a rolled-back transaction with isolated fixture UUIDs and is executed with `pnpm db:test` against the running local stack; all 125 assertions pass after `pnpm db:reset`. It asserts:
 
 - trigger-created student profiles (even when Auth metadata claims `admin`), function execute privileges for `authenticated`/`anon` (including `consultation_status_counts`, `student_consultation_status_counts`, `list_student_consultations`, `consume_rate_limit`, `get_scheduling_settings()`, idempotency RPCs, and denial of `enforce_consultation_policy()`);
 - student own-row isolation, profile self-only reads, `is_admin()` false/true, and cross-student read/update denial;
@@ -667,17 +667,17 @@ No other runtime env vars are required. The Supabase service-role key is never u
 
 - `pnpm lint` — ESLint (flat config, Next core-web-vitals + TypeScript).
 - `pnpm typecheck` — `next typegen` + `tsc --noEmit` against the checked-in `Database` types and Next 16 route types.
-- `pnpm test` — Vitest unit/component suite above (37 files, 455 passing tests; integration file skipped).
+- `pnpm test` — Vitest unit/component suite above (39 files, 458 passing tests; integration file skipped).
 - `pnpm test:integration` — opt-in real local PostgREST/Auth suite (6 tests), local URL enforced.
 - `pnpm test:e2e` — Playwright Chromium browser suite (6 tests across desktop-1440 and mobile-390, isolated `.next-e2e` dev server on port 3210, local Supabase env override; `pnpm db:reset` first). Screenshots are stored in `test-results/` as artifacts.
 - `pnpm build` — production compile; the route table should show dynamic routes for `/`, auth pages, protected pages, the API Route Handlers and `/auth/callback`, dynamic `/login` and `/signup`, static `/_not-found` and `/icon.svg`, and a Proxy entry. The build works without `.env.local` because the server client reads `cookies()` before checking env (so Next detects request-scoped routes); runtime still requires the Supabase env variables.
-- `pnpm db:test` — pgTAP suite above (124 assertions; requires the local Supabase stack).
+- `pnpm db:test` — pgTAP suite above (125 assertions; requires the local Supabase stack).
 - `pnpm db:reset` — applies every migration + loads seed; required for manual checks.
 - Production header check — `next start` responses should omit `X-Powered-By` and include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, plus `Content-Security-Policy` and `Strict-Transport-Security` (production build).
 
 ### 11.4 End-to-end checks to run against local Supabase
 
-1. `pnpm db:reset` (all migrations + seed complete without error), `pnpm db:test` (124/124 pgTAP assertions), `pnpm test:integration` (6/6) and `pnpm test:e2e` (6/6).
+1. `pnpm db:reset` (all migrations + seed complete without error), `pnpm db:test` (125/125 pgTAP assertions), `pnpm test:integration` (6/6) and `pnpm test:e2e` (6/6).
 2. Sign up a new account → empty dashboard, role Student, no admin link.
 3. As Mia: create a booking via the form (success toast, row appears, summary increments); mark complete/incomplete; reschedule to a future time; cancel and confirm actions disappear.
 4. As Leo in a separate browser session: only Leo's bookings are listed; `/admin` redirects to `/dashboard`; a direct `PATCH` to Mia's booking returns `404`.
@@ -750,7 +750,7 @@ components/
   auth/auth-shell.tsx, login-form.tsx, signup-form.tsx
   brand/logo.tsx
   consultations/booking-form.tsx, brief-assistant.tsx, date-time-picker.tsx, consultation-card.tsx, local-date-time.tsx, pagination-nav.tsx, status-badge.tsx
-  ui/* (shadcn/ui: alert-dialog, button, calendar, dialog, external-link, field, form-field, input, label, popover, separator, sheet, skeleton, sonner, table, textarea)
+  ui/* (shadcn/ui: alert-dialog, button, calendar, dialog, external-link, field, form-field, input, label, popover, sheet, skeleton, sonner, table, textarea)
 lib/
   api/http.ts, api/rate-limit.ts, api/session.ts
   assistant/checklist.ts, client.ts, feedback.ts, openrouter.ts, prompt.ts, retrieval.ts, sources.ts, summary-stream.ts, types.ts, validation.ts
@@ -771,7 +771,7 @@ supabase/
   migrations/20261219000100_assistant_knowledge_base.sql
   migrations/20261219000200_assistant_rate_limit.sql
   migrations/20261219000300_assistant_feedback.sql
-  tests/consultations_rls.test.sql (92 assertions)
+  tests/consultations_rls.test.sql (93 assertions)
   tests/assistant.test.sql (32 assertions)
 tests/helpers/ (fixtures, server-only stub, in-memory query-builder double)
 tests/setup.ts (Testing Library cleanup, jest-dom, jsdom shims)

@@ -5,7 +5,7 @@ import {
 import { formatZonedDateTime } from "@/lib/scheduling/zoned";
 import { cn } from "@/lib/utils";
 
-export const DISPLAY_LOCALE = "en-AU";
+const DISPLAY_LOCALE = "en-AU";
 
 /**
  * Renders a consultation time deterministically in the booking/organisation

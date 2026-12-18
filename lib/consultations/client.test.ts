@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createConsultationRequest,
+  scheduleFieldError,
   updateConsultationRequest,
 } from "@/lib/consultations/client";
 import {
@@ -194,5 +195,70 @@ describe("updateConsultationRequest", () => {
         body: JSON.stringify(input),
       },
     );
+  });
+
+  it("sends an Idempotency-Key header when supplied", async () => {
+    const created = makeConsultation();
+    fetchMock.mockResolvedValue(jsonResponse({ data: created }, 201));
+
+    await createConsultationRequest(
+      {
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Reason",
+        localStart: "2030-06-15T09:30",
+        timeZone: "Australia/Melbourne",
+      },
+      { idempotencyKey: "attempt-1" },
+    );
+
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      "Idempotency-Key": "attempt-1",
+    });
+  });
+});
+
+describe("scheduleFieldError", () => {
+  it("prefers scheduledAt, then localStart, then timeZone", () => {
+    expect(
+      scheduleFieldError({
+        ok: false,
+        message: "nope",
+        fieldErrors: {
+          scheduledAt: ["Policy error."],
+          localStart: ["Local error."],
+          timeZone: ["Zone error."],
+        },
+      }),
+    ).toBe("Policy error.");
+    expect(
+      scheduleFieldError({
+        ok: false,
+        message: "nope",
+        fieldErrors: {
+          localStart: ["Local error."],
+          timeZone: ["Zone error."],
+        },
+      }),
+    ).toBe("Local error.");
+    expect(
+      scheduleFieldError({
+        ok: false,
+        message: "nope",
+        fieldErrors: { timeZone: ["Zone error."] },
+      }),
+    ).toBe("Zone error.");
+    expect(
+      scheduleFieldError({
+        ok: false,
+        message: "nope",
+        fieldErrors: { firstName: ["Name error."] },
+      }),
+    ).toBeUndefined();
+    expect(
+      scheduleFieldError({ ok: false, message: "nope" }),
+    ).toBeUndefined();
   });
 });

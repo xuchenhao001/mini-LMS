@@ -7,12 +7,12 @@ import type { Consultation, PaginationMeta } from "@/lib/consultations/types";
 import {
   DEFAULT_CONSULTATIONS_PAGE_SIZE,
   MAX_CONSULTATIONS_PAGE_SIZE,
-  PAST_SCHEDULE_MESSAGE,
 } from "@/lib/consultations/validation";
 import {
   minNoticeMessage,
   NONEXISTENT_LOCAL_TIME_MESSAGE,
   OVERLAP_MESSAGE,
+  PAST_SCHEDULE_MESSAGE,
 } from "@/lib/scheduling/policy";
 import { createFakeConsultationsDb } from "@/tests/helpers/fake-consultations-db";
 import {
@@ -855,6 +855,67 @@ describe("POST /api/consultations", () => {
 
     expect(response.status).toBe(400);
     expect(db.calls).toHaveLength(0);
+  });
+
+  it("treats a whitespace-only Idempotency-Key as absent", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { "Idempotency-Key": "   " }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rpcCalls.map((call) => call.fn)).toEqual([
+      "consume_rate_limit",
+      "get_scheduling_settings",
+    ]);
+  });
+
+  it("returns 500 and does not insert when the idempotency lookup RPC fails", async () => {
+    const db = createFakeConsultationsDb();
+    db.setRpcOutcome("get_idempotent_booking", {
+      error: { message: "rpc unavailable" },
+    });
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { "Idempotency-Key": "booking-key-1" }),
+    );
+
+    expect(response.status).toBe(500);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not create the consultation. Try again.",
+      },
+    });
+    expect(db.rows).toHaveLength(0);
+    expect(db.calls).toHaveLength(0);
+    expect(console.error).toHaveBeenCalledWith(
+      "POST /api/consultations idempotency lookup failed:",
+      "rpc unavailable",
+    );
+  });
+
+  it("still returns 201 and logs when storing the idempotency key fails", async () => {
+    const db = createFakeConsultationsDb();
+    db.setRpcOutcome("remember_booking_idempotency_key", {
+      error: { message: "store failed" },
+    });
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { "Idempotency-Key": "booking-key-2" }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.rows).toHaveLength(1);
+    expect(console.error).toHaveBeenCalledWith(
+      "POST /api/consultations idempotency store failed:",
+      "store failed",
+    );
   });
 
   it("returns a generic 500 when the insert fails unexpectedly", async () => {

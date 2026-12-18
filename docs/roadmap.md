@@ -15,7 +15,7 @@ Items delivered in the scheduling/date-time remediation (2026-12-19):
   calendar").
 - Testing pyramid: DST/policy/slot unit tests, jsdom Testing Library + axe
   component tests, Playwright E2E at 1440px and 390px across browser timezones,
-  updated pgTAP (92 assertions) and PostgREST integration tests.
+  updated pgTAP (93 assertions) and PostgREST integration tests.
 - CI workflow (lint, typecheck, unit, build, local Supabase pgTAP/integration,
   Playwright), Renovate configuration, ADRs, OpenAPI contract and updated docs.
 - Known UX/QA debt closed: contrast failures, auth mobile heading outline,

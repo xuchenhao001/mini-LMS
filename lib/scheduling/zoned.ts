@@ -10,9 +10,9 @@ import { format } from "date-fns";
  * runtime's (server or browser) local timezone.
  */
 
-export const LOCAL_START_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+const LOCAL_START_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
-export type LocalStartParts = {
+type LocalStartParts = {
   year: number;
   month: number;
   day: number;
@@ -20,7 +20,7 @@ export type LocalStartParts = {
   minute: number;
 };
 
-export type ZonedParts = {
+type ZonedParts = {
   year: number;
   month: number;
   day: number;
@@ -30,7 +30,7 @@ export type ZonedParts = {
   weekday: number;
 };
 
-export type LocalStartResolution =
+type LocalStartResolution =
   | { ok: true; iso: string }
   | { ok: false; reason: "invalid" | "nonexistent" | "invalid_time_zone" };
 
@@ -70,11 +70,6 @@ export function parseLocalStart(value: string): LocalStartParts | null {
   }
 
   return { year, month, day, hour, minute };
-}
-
-export function formatLocalStartParts(parts: LocalStartParts): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
 /**

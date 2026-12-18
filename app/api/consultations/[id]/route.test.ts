@@ -14,11 +14,12 @@ import {
   OTHER_STUDENT_ID,
   STUDENT_ID,
 } from "@/tests/helpers/fixtures";
-import { PAST_SCHEDULE_MESSAGE } from "@/lib/consultations/validation";
 import {
   minNoticeMessage,
   NONEXISTENT_LOCAL_TIME_MESSAGE,
+  OUTSIDE_HOURS_MESSAGE,
   OVERLAP_MESSAGE,
+  PAST_SCHEDULE_MESSAGE,
 } from "@/lib/scheduling/policy";
 import { FUTURE_TIME_ZONE } from "@/tests/helpers/fixtures";
 
@@ -341,6 +342,33 @@ describe("PATCH /api/consultations/:id — request validation", () => {
 
     expect(response.status).toBe(200);
     expect(db.calls).toHaveLength(2);
+  });
+
+  it("re-validates opening hours against the stored duration when it differs from the default", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({
+        duration_minutes: 120,
+        scheduled_at: "2030-06-15T00:00:00.000Z",
+      }),
+    ]);
+    authenticate(db);
+
+    // 19:00 + default 60 minutes fits before 20:00, but the stored booking is 120 minutes.
+    const response = await invokePatch({
+      localStart: "2030-06-15T19:00",
+      timeZone: FUTURE_TIME_ZONE,
+    });
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: OUTSIDE_HOURS_MESSAGE,
+        fieldErrors: { scheduledAt: [OUTSIDE_HOURS_MESSAGE] },
+      },
+    });
+    expect(db.calls.filter((call) => call.operation === "update")).toHaveLength(0);
+    expect(db.calls).toHaveLength(1);
   });
 });
 

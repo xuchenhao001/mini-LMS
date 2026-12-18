@@ -3,7 +3,6 @@ import { z } from "zod";
 import {
   INVALID_LOCAL_TIME_MESSAGE,
   INVALID_TIME_ZONE_MESSAGE,
-  PAST_SCHEDULE_MESSAGE,
 } from "@/lib/scheduling/policy";
 import {
   isValidTimeZone,
@@ -16,8 +15,6 @@ import {
 // the interpreted parser is equivalent here. This module is imported by every
 // client and server path that uses Zod.
 z.config({ jitless: true });
-
-export { PAST_SCHEDULE_MESSAGE };
 
 export const MAX_NAME_LENGTH = 80;
 export const MAX_REASON_LENGTH = 1000;
@@ -135,26 +132,6 @@ export const listConsultationsQuerySchema = z.object({
     .max(MAX_CONSULTATIONS_OFFSET, "Choose a valid offset.")
     .default(0),
 });
-
-/**
- * True when Postgres rejected a write because of the database future-time
- * trigger (`enforce_future_consultation`), which raises check-violation 23514
- * with a "future" message.
- */
-export function isFutureScheduleViolation(error: {
-  code?: string | null;
-  message?: string | null;
-} | null | undefined): boolean {
-  return error?.code === "23514" && /future/i.test(error.message ?? "");
-}
-
-/** True when the instant is strictly after `now` (milliseconds since epoch). */
-export function isFutureInstant(
-  isoScheduledAt: string,
-  now: number = Date.now(),
-): boolean {
-  return Date.parse(isoScheduledAt) > now;
-}
 
 export function zodFieldErrors(
   error: z.ZodError,

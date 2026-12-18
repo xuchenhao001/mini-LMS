@@ -43,6 +43,15 @@ describe("timezone validation and wall-clock parsing", () => {
       expect(parseLocalStart(value), value).toBeNull();
     }
   });
+
+  it("handles leap years correctly", () => {
+    expect(parseLocalStart("2032-02-29T09:00")).not.toBeNull();
+    expect(parseLocalStart("2100-02-29T09:00")).toBeNull();
+    expect(localStartToInstant("2032-02-29T09:00", MELBOURNE)).toEqual({
+      ok: true,
+      iso: "2032-02-28T22:00:00.000Z",
+    });
+  });
 });
 
 describe("localStartToInstant", () => {

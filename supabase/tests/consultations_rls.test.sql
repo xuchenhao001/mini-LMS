@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(92);
+select plan(93);
 
 -- Test timestamp helpers around the default Australia/Melbourne policy.
 create function pg_temp.slot(days_ahead integer, local_hour integer)
@@ -136,6 +136,15 @@ values
     current_setting('test.slot4')::timestamptz,
     'cancelled'
   );
+
+select throws_ok(
+  $$update public.scheduling_settings
+      set time_zone = 'Not/AZone'
+    where id = true$$,
+  '23514'::char(5),
+  'Choose a valid time zone.',
+  'scheduling_settings rejects invalid IANA timezone updates'
+);
 
 -- ---------------------------------------------------------------------------
 -- Function privileges and the new-user trigger
