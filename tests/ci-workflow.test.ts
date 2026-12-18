@@ -17,6 +17,14 @@ const vercelConfig = JSON.parse(
 const packageJson = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
 ) as { scripts: Record<string, string> };
+const releaseDocs = fs.readFileSync(
+  path.join(REPO_ROOT, "docs/cicd.md"),
+  "utf8",
+);
+const REQUIRED_CHECKS = [
+  "Lint, typecheck, unit tests and build",
+  "Database rules, integration and browser E2E",
+] as const;
 
 describe("CI/CD pipeline contract", () => {
   it("runs CI on PRs, main pushes and manual dispatch with optional full tests", () => {
@@ -87,6 +95,16 @@ describe("CI/CD pipeline contract", () => {
       "oxfmt lib/supabase/database.types.ts",
     );
     expect(packageJson.scripts["db:types:local"]).toBeUndefined();
+  });
+
+  it("keeps required-check names aligned with the main ruleset documentation", () => {
+    for (const check of REQUIRED_CHECKS) {
+      expect(workflow, `workflow job ${check}`).toContain(`name: ${check}`);
+      expect(releaseDocs, `documented required check ${check}`).toContain(check);
+    }
+    expect(releaseDocs).toContain("main-solo-maintainer");
+    expect(releaseDocs).toContain("zero approving reviews");
+    expect(releaseDocs).toContain("up-to-date branch");
   });
 
   it("does not use deprecated Node 20 action releases", () => {
