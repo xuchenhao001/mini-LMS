@@ -45,6 +45,29 @@ function readString(formData: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
+const EMAIL_ADDRESS_NOT_AUTHORIZED_MESSAGE =
+  "That email address cannot be used to sign up. Try a different email address.";
+
+/** Maps Supabase email-address rejections to a message shown under the email field. */
+function emailFieldErrorFor(error: {
+  code?: string;
+  message?: string;
+}): string | null {
+  const code = error.code ?? "";
+  const message = (error.message ?? "").toLowerCase();
+
+  if (
+    code === "email_address_invalid" ||
+    (code === "validation_failed" && message.includes("email"))
+  ) {
+    return "Enter a valid email address.";
+  }
+  if (code === "email_address_not_authorized") {
+    return EMAIL_ADDRESS_NOT_AUTHORIZED_MESSAGE;
+  }
+  return null;
+}
+
 function mapAuthError(error: {
   code?: string;
   message?: string;
@@ -73,11 +96,15 @@ function mapAuthError(error: {
   if (code === "weak_password" || message.includes("password should be")) {
     return "Choose a stronger password with at least 8 characters.";
   }
+  const emailError = emailFieldErrorFor(error);
+  if (emailError) return emailError;
   if (
     code === "over_email_send_rate_limit" ||
-    code === "over_request_rate_limit" ||
-    message.includes("rate limit")
+    message.includes("email rate limit")
   ) {
+    return "Too many confirmation emails requested. Wait a while and try again.";
+  }
+  if (code === "over_request_rate_limit" || message.includes("rate limit")) {
     return "Too many attempts. Wait a minute and try again.";
   }
   if (code === "signup_disabled") {
@@ -168,6 +195,13 @@ export async function signUpAction(
 
   if (error) {
     console.error("Sign-up failed:", error.code, error.message);
+    const emailError = emailFieldErrorFor(error);
+    if (emailError) {
+      return {
+        error: "Check the highlighted fields.",
+        fieldErrors: { email: emailError },
+      };
+    }
     return { error: mapAuthError(error) };
   }
 

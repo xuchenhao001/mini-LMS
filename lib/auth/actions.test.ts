@@ -165,8 +165,23 @@ describe("signInAction", () => {
       "Confirm your email address before signing in. Check your inbox for the confirmation link.",
     ],
     [
+      "invalid email address",
+      { code: "email_address_invalid", message: 'Email address "mia@example.com" is invalid' },
+      "Enter a valid email address.",
+    ],
+    [
+      "unauthorized email address",
+      { code: "email_address_not_authorized", message: "Email address not authorized" },
+      "That email address cannot be used to sign up. Try a different email address.",
+    ],
+    [
       "rate limit",
       { code: "over_request_rate_limit", message: "Request rate limit reached" },
+      "Too many attempts. Wait a minute and try again.",
+    ],
+    [
+      "rate limit message only",
+      { message: "Request rate limit reached" },
       "Too many attempts. Wait a minute and try again.",
     ],
     [
@@ -377,7 +392,22 @@ describe("signUpAction", () => {
     [
       "email rate limiting",
       { code: "over_email_send_rate_limit", message: "Email rate limit exceeded" },
+      "Too many confirmation emails requested. Wait a while and try again.",
+    ],
+    [
+      "email rate limiting message only",
+      { message: "Email rate limit exceeded" },
+      "Too many confirmation emails requested. Wait a while and try again.",
+    ],
+    [
+      "request rate limiting",
+      { code: "over_request_rate_limit", message: "Request rate limit reached" },
       "Too many attempts. Wait a minute and try again.",
+    ],
+    [
+      "a non-email validation failure",
+      { code: "validation_failed", message: "Password is too weak" },
+      "We could not complete that request. Try again.",
     ],
     [
       "a network failure",
@@ -404,6 +434,49 @@ describe("signUpAction", () => {
     expect(result.state).toEqual({ error: expected });
     expect(redirectMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      "invalid email address",
+      { code: "email_address_invalid", message: 'Email address "a@example.com" is invalid' },
+      "Enter a valid email address.",
+    ],
+    [
+      "unauthorized email address",
+      { code: "email_address_not_authorized", message: "Email address not authorized" },
+      "That email address cannot be used to sign up. Try a different email address.",
+    ],
+    [
+      "email validation failure",
+      { code: "validation_failed", message: "EMAIL address could not be validated" },
+      "Enter a valid email address.",
+    ],
+  ])(
+    "reports %s under the email field",
+    async (_label, error, expected) => {
+      mockSupabase({
+        signUp: vi.fn().mockResolvedValue({ data: null, error }),
+      });
+
+      const result = await runAction(() =>
+        signUpAction(
+          {},
+          formData({
+            email: "new@example.com",
+            password: "correct-horse",
+            confirmPassword: "correct-horse",
+          }),
+        ),
+      );
+
+      expect(result.redirect).toBeUndefined();
+      expect(result.state).toEqual({
+        error: "Check the highlighted fields.",
+        fieldErrors: { email: expected },
+      });
+      expect(redirectMock).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("signOutAction", () => {

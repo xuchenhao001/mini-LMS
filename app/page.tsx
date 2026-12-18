@@ -445,7 +445,7 @@ export default async function HomePage() {
                           aria-hidden="true"
                         />
                       </span>
-                      <span className="text-xs font-extrabold tracking-[0.12em] text-brand-muted/60">
+                      <span className="text-xs font-extrabold tracking-[0.12em] text-brand-muted">
                         {card.step}
                       </span>
                     </div>
@@ -579,7 +579,7 @@ export default async function HomePage() {
                           <p className="truncate text-xs font-bold text-brand-cream">
                             {row.name}
                           </p>
-                          <p className="mt-0.5 truncate text-[0.68rem] text-brand-cream/60">
+                          <p className="mt-0.5 truncate text-[0.68rem] text-brand-cream/85">
                             {row.reason}
                           </p>
                         </div>
@@ -589,7 +589,7 @@ export default async function HomePage() {
                       </div>
                     ))}
                   </div>
-                  <p className="mt-4 text-[0.7rem] leading-relaxed text-brand-cream/55">
+                  <p className="mt-4 text-[0.7rem] leading-relaxed text-brand-cream/85">
                     A read-only register of every consultation across the
                     system.
                   </p>

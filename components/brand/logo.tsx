@@ -64,7 +64,6 @@ export function BrandLogo({
   return (
     <Link
       href={href}
-      aria-label="Contour Learning Hub home"
       className={cn(
         "group inline-flex items-center gap-2.5 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
         className,
@@ -86,7 +85,7 @@ export function BrandLogo({
         {showLabel ? (
           <span
             className={cn(
-              "hidden rounded-full px-2 py-1 text-[0.62rem] leading-none font-bold tracking-[0.08em] uppercase sm:inline-flex",
+              "hidden rounded-full px-2 py-1 text-[0.62rem] leading-none font-bold tracking-[0.08em] sm:inline-flex",
               tone === "cream"
                 ? "bg-brand-cream/10 text-brand-cream"
                 : "bg-brand-navy text-brand-cream",
@@ -95,6 +94,9 @@ export function BrandLogo({
             Learning Hub
           </span>
         ) : null}
+      </span>
+      <span className="sr-only">
+        {showLabel ? " home" : " Learning Hub home"}
       </span>
     </Link>
   );

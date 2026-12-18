@@ -139,7 +139,7 @@ export default async function DashboardPage({
                   </p>
                 </div>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-brand-muted/85">
+              <p className="mt-3 text-xs leading-relaxed text-brand-muted">
                 {item.note}
               </p>
             </div>

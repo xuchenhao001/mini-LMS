@@ -46,6 +46,15 @@ export default async function SignupPage({ searchParams }: SignupPageProps) {
           <Button asChild size="lg" className="mt-7 h-12 w-full text-base">
             <Link href="/login">Go to sign in</Link>
           </Button>
+          <p className="mt-4 text-center text-sm text-brand-muted">
+            Wrong email address?{" "}
+            <Link
+              href="/signup"
+              className="font-bold text-brand-blue-ink underline decoration-brand-blue/30 underline-offset-4 transition-colors hover:decoration-brand-blue-ink"
+            >
+              Create the account again
+            </Link>
+          </p>
         </div>
       ) : (
         <SignupForm />

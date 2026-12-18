@@ -149,14 +149,14 @@ function SidebarContent({
       </div>
 
       <nav aria-label="Main navigation" className="mt-7 flex-1 space-y-1.5 overflow-y-auto">
-        <p className="px-4 pb-2 text-[0.68rem] font-bold tracking-[0.14em] text-brand-muted/75 uppercase">
+        <p className="px-4 pb-2 text-[0.68rem] font-bold tracking-[0.14em] text-brand-muted uppercase">
           Workspace
         </p>
         {mainItems.map(renderLink)}
 
         {adminItems.length > 0 ? (
           <div className="pt-4">
-            <p className="px-4 pb-2 text-[0.68rem] font-bold tracking-[0.14em] text-brand-muted/75 uppercase">
+            <p className="px-4 pb-2 text-[0.68rem] font-bold tracking-[0.14em] text-brand-muted uppercase">
               Administration
             </p>
             {adminItems.map(renderLink)}
