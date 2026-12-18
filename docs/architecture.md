@@ -2,6 +2,8 @@
 
 This document describes how the mini-LMS is put together: runtime architecture, data model, role and RLS design, consultation lifecycle, API contract, frontend structure, security analysis and the decisions behind the stack. It matches the code in this repository; file references point to the implementation.
 
+Visual language, design tokens, component rules, page patterns, UX writing, accessibility and motion are owned by [`DESIGN.md`](../DESIGN.md). This document covers system and product architecture and defers visual/UX specifics there.
+
 ---
 
 ## 1. Scope and requirements traceability
@@ -336,26 +338,16 @@ The dashboard, booking prefill and admin register are Server Components that que
 - **Auth mutations:** Server Actions with `useActionState`; controlled inputs preserve typed values when an action returns an error state. Buttons show spinner + pending text and disable while pending.
 - **`proxy.ts`:** Next 16's renamed middleware; matcher skips `_next/static`, `_next/image` and static image files (including the `app/icon.svg` favicon). Every page, auth route and Route Handler passes through session refresh.
 
-### 7.3 Design system (shadcn/ui + Contour's visual language)
+### 7.3 Design system
 
-| Role | Value / token | Usage |
-| --- | --- | --- |
-| Ground | `#fff9f1` (`--background`) | Page canvas, warm cream. |
-| Surface | `#ffffff` (`--card`/`--popover`), `#f4ece1` (`--muted`/`brand-sand`) | Cards, sidebar cards, chips, table header. |
-| Ink | `#0c3166` (`--foreground`/`brand-navy`) | Headings, body ink, dark bands, sidebar active state. |
-| Primary action | `#dcff3f` (`--primary`/`brand-lime`) with navy label | One filled action per view: "Book consultation", "Sign in", "Create account", "Save new time", confirm buttons in dialogs. |
-| Accent / links | `#4d65ff` focus ring, `#2b45d9` link text, `#bdd8ff` highlight block, `#edf2ff` secondary button | Focus rings, inline links, headline highlight, soft-blue "Mark complete" / schedule tiles. |
-| Status tones | Scheduled: soft sky + navy; Completed: lime tint + navy; Cancelled: sand + brown-red | `StatusBadge` and date badge tones. |
-| Typography | Manrope (variable, `next/font/google`), weight 800 display headings, 600–700 titles/buttons, 400–500 body | `app/layout.tsx`, `app/globals.css`, Tailwind's font-heading/sans variables. |
-| Radius | `--radius: 1rem` | shadcn components scale from this; cards use `rounded-[1.6rem]`–`[2rem]`, inputs `rounded-xl`, buttons pill (`rounded-full`). |
+The visual language, tokens, component catalogue, page patterns, UX writing, accessibility, motion and responsive rules are owned by [`DESIGN.md`](../DESIGN.md). In brief:
 
-- **shadcn/ui** (`components.json`, `radix-nova` style) provides the primitives: `button`, `input`, `label`, `textarea`, `dialog`, `alert-dialog`, `sheet`, `table`, `skeleton`, `sonner`. Generated source lives in `components/ui`; `components/ui/button.tsx` was restyled once (pill shape, sizes, variants, lime primary, brand focus ring) so every button shares one system. Unused generated components were removed.
-- **Landing page** applies the public Contour site's composition cues: pill navigation cluster, oversized tightly tracked navy headline with a blue highlight block behind a keyword, pill CTA pair, a live product mock in the hero rather than stock imagery, a three-card "how it works" row, a deep-navy closing band, and a factual footer. Copy is plain and avoids invented statistics, testimonials or claims.
-- **Auth pages** use a split composition: a navy panel with the highlight headline and capability checklist beside a white form card. On smaller screens the navy panel is hidden and the form leads under the brand header.
-- **App shell:** a 272px white sidebar on large screens (workspace links, optional Administration section for admins, user/role card, sign-out) and a sticky top bar with a left Sheet menu under `lg`. Main content is capped at `max-w-5xl` and uses a consistent 1.5rem/2rem card language.
-- **Brand artwork:** the "contour" wordmark with three contour lines is original demo artwork and does not copy or hot-link production Contour assets. It lives in `components/brand/logo.tsx` and `app/icon.svg`.
-- **Motion:** one-time hero/card entrance animation (`enter-rise`), card hover elevation/shadow, button press translation and the rotating brand mark. No scroll-jacking, parallax, carousels or auto-rotating content. `prefers-reduced-motion` disables entrance/float animations and shortens transitions. The floating Next.js dev indicator visible in development is not part of the app.
-- **Accessibility:** semantic landmarks and heading order; visible labels for all fields; errors rendered under fields and linked with `aria-describedby` + `aria-invalid`; first invalid field focused on submit; `role="alert"` for form-level failures; `aria-current="page"` on the active sidebar link; Radix dialogs provide focus trapping, escape handling and accessible titles/descriptions; visible `:focus-visible` rings; skip link on the landing page; status badges include text (not colour alone); empty states and buttons use descriptive labels.
+- **Foundation:** shadcn/ui (`radix-nova`) primitives in `components/ui`, Tailwind CSS v4 tokens in `app/globals.css`, Manrope via `next/font`, and Contour's cream/navy/lime/blue palette across three surfaces: public landing, authentication pages and the workspace.
+- **Components:** `components/ui/button.tsx` is the only restyled primitive (pill shape, sizes, variants, lime primary, brand focus ring); other UI primitives keep their generated structure with tokenized classes. Feature components (`components/consultations`, `components/auth`, `components/app`, `components/brand`) compose those primitives and do not introduce a second design system.
+- **Page structure:** the landing page is a compact product overview with a live HTML dashboard preview rather than stock imagery; auth pages use a split brand-panel/form composition; the workspace uses a 272px sidebar shell above `lg` and a top bar with a Sheet menu below.
+- **Branding:** the "contour" wordmark with three contour lines is original demo artwork and does not copy or hot-link production Contour assets.
+
+For the exact tokens, state rules, copy strings, accessibility requirements, responsive transitions, checklist and known deviations, use [`DESIGN.md`](../DESIGN.md).
 
 ---
 
@@ -442,7 +434,7 @@ The dashboard, booking prefill and admin register are Server Components that que
 
 - **Decision:** Use shadcn/ui as the component foundation and apply the visual language of the public Contour Education site (cream, navy, lime primary, blue highlight, pill buttons, Manrope, rounded cards).
 - **Rationale:** The brief encourages shadcn/ui; the user asked to follow Contour's design language; using local component source avoids writing a design system from scratch while keeping the brand feel. The landing hero shows the product itself as live HTML rather than copied photography or invented proof.
-- **Consequences:** Styling changes happen through tokens and the handful of wrappers, not per-page CSS. The brand mark is original demo artwork, not the production logo; no external assets are loaded.
+- **Consequences:** Styling changes happen through tokens and the handful of wrappers, not per-page CSS. The brand mark is original demo artwork, not the production logo; no external assets are loaded. [`DESIGN.md`](../DESIGN.md) is the single source of truth for design tokens, components, page patterns and UX copy.
 
 ### ADR-008 — pnpm + pinned tooling
 
@@ -594,5 +586,6 @@ supabase/
   tests/consultations_rls.test.sql
 tests/helpers/ (fixtures, server-only stub, in-memory query-builder double)
 docs/architecture.md
+DESIGN.md
 README.md
 ```

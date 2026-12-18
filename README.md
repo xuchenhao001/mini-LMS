@@ -4,7 +4,7 @@ A full-stack consultation booking and management mini-LMS built for the Contour 
 
 **Stack:** Next.js 16 (App Router) · TypeScript · Supabase (Postgres, Auth, `supabase-js`, `supabase-ssr`, CLI) · shadcn/ui · Tailwind CSS v4 · Zod · pnpm.
 
-For the system design, data model, RLS matrix, API contract and decision log, see [`docs/architecture.md`](docs/architecture.md).
+For the visual language, tokens, components, page patterns, UX writing and accessibility rules, see [`DESIGN.md`](DESIGN.md). For the system design, data model, RLS matrix, API contract and decision log, see [`docs/architecture.md`](docs/architecture.md).
 
 ---
 
@@ -20,7 +20,7 @@ For the system design, data model, RLS matrix, API contract and decision log, se
 - **Roles in the database:** `profiles.role` is a Postgres enum (`student` | `admin`). A trigger creates every new user as a student and ignores role values in user metadata. There is no self-promotion path.
 - **Database migrations and RLS:** one SQL migration creates enums, tables, constraints, indexes, triggers, functions, least-privilege grants and Row Level Security policies. Local seed data is included separately.
 - **REST API for consultations:** `GET`, `POST` and `PATCH` Route Handlers with Zod validation, consistent JSON errors and no-store headers. Server Actions are used only for the authentication flows.
-- **UI:** shadcn/ui components styled with Contour's design language — deep navy ink, warm cream ground, electric-lime primary actions, blue highlight blocks, rounded cards and pill buttons.
+- **UI:** shadcn/ui components styled with Contour's design language — deep navy ink, warm cream ground, electric-lime primary actions, blue highlight blocks, rounded cards and pill buttons. See [`DESIGN.md`](DESIGN.md) for the full system.
 
 ---
 
@@ -242,16 +242,13 @@ The app works with Supabase Cloud too. The local seed is not used.
 
 ---
 
-## Design notes: shadcn/ui + Contour's design language
+## Design
 
-The brief notes that UI styling is not a heavy deciding factor; shadcn/ui was used to save time while applying the visual language of <https://www.contoureducation.com.au/>.
+The interface uses shadcn/ui (`radix-nova`) over Tailwind CSS v4, styled with the visual language of <https://www.contoureducation.com.au/>: warm cream grounds, deep navy ink, electric-lime primary actions, soft-blue highlights, pill buttons, rounded cards and Manrope. One system covers three surfaces: the public landing page, the authentication pages and the signed-in workspace.
 
-- **Components:** shadcn/ui (`radix-nova` style, Radix primitives) — button, input, label, textarea, dialog, alert dialog, sheet, table, skeleton and Sonner toasts. They live in `components/ui`; theme tokens are in `app/globals.css`.
-- **Palette taken from the public Contour site:** warm cream ground `#fff9f1`, deep navy ink `#0c3166`, electric lime `#dcff3f` for the single filled primary action, blue accent `#4d65ff` for focus rings and links, sky highlight `#bdd8ff` for the headline block, plus warm sand surfaces `#f4ece1`.
-- **Type and shape:** Manrope (loaded with `next/font`) with heavy, tightly tracked display headings; rounded cards; one pill button family; a highlight block behind a key word in headings; a live HTML preview of the product in the landing hero instead of stock photography.
-- **Branding:** the "Contour Learning Hub" lockup and three-line mark are original demo artwork for this assessment, not the production Contour logo. No assets, copy or photography were copied or hot-linked from the production site.
-- **Accessibility:** visible labels, errors announced under their fields with `aria-invalid`/`aria-describedby`, focus-visible rings, a skip link on the landing page, keyboard-accessible Radix dialogs, 44px-friendly controls, and reduced-motion fallbacks for the hero entrance animation.
-- **Scope note:** the landing page is a compact product overview (hero, how-it-works cards, closing CTA, footer), not a second marketing site. The main effort is in the authenticated app, API, database and security model.
+[`DESIGN.md`](DESIGN.md) is the single source of truth for the design system: brand direction, colour/typography/spacing tokens, component catalogue, page patterns, UX writing, accessibility, motion, responsive rules, review checklist and known deviations. This README and `docs/architecture.md` keep only cross-cutting summaries and link there.
+
+The brief notes styling is not a heavy deciding factor, so the implementation favours shadcn/ui primitives and a small, explicit token set over bespoke CSS. The "Contour Learning Hub" lockup and three-line mark are original demo artwork for this assessment, not the production Contour logo; no assets, copy or photography were copied or hot-linked from the production site.
 
 ---
 
@@ -393,4 +390,5 @@ supabase/
   tests/consultations_rls.test.sql    pgTAP role, grant and RLS tests
 tests/helpers/                        Shared Vitest fixtures and in-memory query double
 docs/architecture.md                  Architecture, data model, RLS matrix, API contract, ADRs
+DESIGN.md                             Design system: tokens, components, surfaces, UX writing, accessibility
 ```
