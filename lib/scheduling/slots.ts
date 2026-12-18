@@ -8,7 +8,7 @@ import {
   parseLocalStart,
 } from "@/lib/scheduling/zoned";
 
-export type TimeSlot = {
+type TimeSlot = {
   localStart: string;
   time: string;
   label: string;

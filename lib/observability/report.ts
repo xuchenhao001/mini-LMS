@@ -7,7 +7,7 @@
  * provider. Never pass secrets, cookies or student free-text briefs.
  */
 
-export type ReportContext = Record<string, string | number | boolean | undefined>;
+type ReportContext = Record<string, string | number | boolean | undefined>;
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;

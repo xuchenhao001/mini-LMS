@@ -23,7 +23,7 @@ const modelFeedbackSchema = z.object({
   draftReason: z.string(),
 });
 
-export interface ModelFeedback {
+interface ModelFeedback {
   summary: string;
   suggestions: string[];
   clarifyingQuestions: string[];

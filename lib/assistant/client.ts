@@ -23,12 +23,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export interface BriefStreamHandlers {
+interface BriefStreamHandlers {
   onContext?: (citations: Citation[], checklist: ChecklistItem[]) => void;
   onDelta?: (text: string) => void;
 }
 
-export type BriefStreamOutcome =
+type BriefStreamOutcome =
   | { ok: true; result: BriefFeedback }
   | {
       ok: false;

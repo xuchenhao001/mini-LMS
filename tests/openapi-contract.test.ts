@@ -227,9 +227,10 @@ describe("OpenAPI contract matches executable routes and schemas", () => {
       path.join(REPO_ROOT, "lib/supabase/database.types.ts"),
       "utf8",
     );
-    const databaseStatusMatch = /"consultation_status":\s*((?:"[^"]+"\|?)+)/.exec(
-      databaseTypes,
-    );
+    const databaseStatusMatch =
+      /(?:"consultation_status"|consultation_status):\s*((?:"[^"]+"\s*\|?\s*)+);/.exec(
+        databaseTypes,
+      );
     expect(databaseStatusMatch).not.toBeNull();
     const databaseStatuses = [
       ...databaseStatusMatch![1].matchAll(/"([^"]+)"/g),

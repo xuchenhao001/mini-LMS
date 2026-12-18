@@ -13,7 +13,7 @@ const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const REQUEST_TIMEOUT_MS = 25_000;
 const MAX_OUTPUT_TOKENS = 1200;
 
-export interface AssistantModelConfig {
+interface AssistantModelConfig {
   apiKey: string;
   model: string;
   baseUrl: string;
@@ -36,7 +36,7 @@ export function isAssistantConfigured(): boolean {
   return getAssistantModelConfig() !== null;
 }
 
-export type AssistantProviderErrorKind =
+type AssistantProviderErrorKind =
   | "not_configured"
   | "http_error"
   | "invalid_response"

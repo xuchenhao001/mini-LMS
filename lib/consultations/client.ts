@@ -9,7 +9,7 @@ import type {
   UpdateConsultationInput,
 } from "@/lib/consultations/validation";
 
-export type ApiResult<T> =
+type ApiResult<T> =
   | { ok: true; data: T }
   | {
       ok: false;
