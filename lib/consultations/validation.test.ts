@@ -132,6 +132,33 @@ describe("createConsultationSchema", () => {
     },
   );
 
+  it("accepts UTC and the supported year boundaries, and rejects out-of-range years or overlong zones", () => {
+    const valid = createConsultationSchema.safeParse({
+      firstName: "Mia",
+      lastName: "Chen",
+      reason: "Calculus",
+      localStart: "1900-01-01T00:00",
+      timeZone: "UTC",
+    });
+    expect(valid.success).toBe(true);
+
+    for (const [localStart, timeZone] of [
+      ["1899-12-31T23:59", "UTC"],
+      ["2201-01-01T00:00", "UTC"],
+      [LOCAL_START, "A".repeat(65)],
+      [LOCAL_START, "UTC+10"],
+    ] as const) {
+      const result = createConsultationSchema.safeParse({
+        firstName: "Mia",
+        lastName: "Chen",
+        reason: "Calculus",
+        localStart,
+        timeZone,
+      });
+      expect(result.success, `${localStart} ${timeZone}`).toBe(false);
+    }
+  });
+
   it("rejects the legacy scheduledAt field and other unknown fields", () => {
     const result = createConsultationSchema.safeParse({
       firstName: "Mia",

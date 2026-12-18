@@ -60,7 +60,7 @@ export function validationError(error: z.ZodError): NextResponse {
   );
 }
 
-export type ReadJsonBodyResult =
+type ReadJsonBodyResult =
   | { ok: true; value: unknown }
   | {
       ok: false;

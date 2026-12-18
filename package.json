@@ -17,8 +17,7 @@
     "db:reset": "supabase db reset",
     "db:status": "supabase status",
     "db:test": "supabase test db",
-    "db:types": "supabase gen types typescript --schema public > lib/supabase/database.types.ts",
-    "db:types:local": "supabase gen types typescript --local --schema public > lib/supabase/database.types.ts"
+    "db:types": "supabase gen types typescript --schema public > lib/supabase/database.types.ts && oxfmt lib/supabase/database.types.ts"
   },
   "engines": {
     "node": ">=20.9.0"
@@ -53,6 +52,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "jsdom": "^31.3.0",
+    "oxfmt": "0.83.0",
     "shadcn": "^4.24.1",
     "supabase": "3.6.0",
     "tailwindcss": "4.3.3",

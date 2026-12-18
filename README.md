@@ -36,7 +36,7 @@ pnpm test:integration
 pnpm test:e2e
 ```
 
-Database, integration, and browser tests need the local Supabase stack running. CI runs the same checks plus a generated-types drift check.
+Database, integration, and browser tests need the local Supabase stack running. `pnpm db:types` regenerates and formats `lib/supabase/database.types.ts`; CI runs the same checks plus a generated-types drift check.
 
 ## Operations
 
@@ -48,4 +48,4 @@ set role = 'admin'
 where id = (select id from auth.users where email = 'person@example.com');
 ```
 
-Apply migrations with `supabase db push --remote "$SUPABASE_PROJECT_ID"`; deploy the production build from CI. API contract: [`docs/openapi.yaml`](docs/openapi.yaml). System rationale: [`docs/architecture.md`](docs/architecture.md), [`DESIGN.md`](DESIGN.md), and [`docs/adr/`](docs/adr/).
+Apply migrations with `supabase db push --remote "$SUPABASE_PROJECT_ID"`; CI applies pending migrations and then triggers a Vercel production build/deploy (see [`docs/cicd.md`](docs/cicd.md)). API contract: [`docs/openapi.yaml`](docs/openapi.yaml). System rationale: [`docs/architecture.md`](docs/architecture.md), [`DESIGN.md`](DESIGN.md), and [`docs/adr/`](docs/adr/).

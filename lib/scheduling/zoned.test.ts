@@ -102,6 +102,27 @@ describe("localStartToInstant", () => {
     });
   });
 
+  it("handles half-hour and 45-minute offsets plus 30-minute DST transitions", () => {
+    expect(localStartToInstant("2030-06-15T09:30", "Asia/Kolkata")).toEqual({
+      ok: true,
+      iso: "2030-06-15T04:00:00.000Z",
+    });
+    expect(localStartToInstant("2030-06-15T09:30", "Asia/Kathmandu")).toEqual({
+      ok: true,
+      iso: "2030-06-15T03:45:00.000Z",
+    });
+    // Australia/Lord_Howe springs forward 02:00 -> 02:30 on 2030-10-06.
+    expect(localStartToInstant("2030-10-06T02:15", "Australia/Lord_Howe")).toEqual({
+      ok: false,
+      reason: "nonexistent",
+    });
+    // DST ends 2030-04-07: 01:45 occurs at +11 (14:45Z) and +10:30 (15:15Z).
+    expect(localStartToInstant("2030-04-07T01:45", "Australia/Lord_Howe")).toEqual({
+      ok: true,
+      iso: "2030-04-06T14:45:00.000Z",
+    });
+  });
+
   it("reports invalid input and invalid timezones distinctly", () => {
     expect(localStartToInstant("", MELBOURNE)).toEqual({
       ok: false,

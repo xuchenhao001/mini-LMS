@@ -845,6 +845,21 @@ describe("POST /api/consultations", () => {
     ]);
   });
 
+  it("accepts an Idempotency-Key at the 200-character limit", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { "Idempotency-Key": "k".repeat(200) }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rpcCalls.map((call) => call.fn)).toContain(
+      "remember_booking_idempotency_key",
+    );
+  });
+
   it("rejects an overlong Idempotency-Key with 400 before reading the body", async () => {
     const db = createFakeConsultationsDb();
     authenticate(db);
