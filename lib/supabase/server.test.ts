@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 describe("lib/supabase/server createClient", () => {
-  it("creates a request-scoped SSR client with the publishable key and cookie adapter", async () => {
+  it("creates a request-scoped SSR client with the publishable key, HttpOnly cookie options and cookie adapter", async () => {
     const cookieStore = makeCookieStore();
     mockedCookies.mockResolvedValue(cookieStore as never);
     const returnedClient = { auth: { marker: true } };
@@ -52,6 +52,33 @@ describe("lib/supabase/server createClient", () => {
       "https://project.supabase.co",
       "sb_publishable_test",
     ]);
+    expect(
+      (mockedCreateServerClient.mock.calls[0][2] as { cookieOptions: unknown })
+        .cookieOptions,
+    ).toEqual({
+      path: "/",
+      sameSite: "lax",
+      httpOnly: true,
+      secure: false,
+    });
+  });
+
+  it("marks session cookies Secure in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    mockedCookies.mockResolvedValue(makeCookieStore() as never);
+    mockedCreateServerClient.mockReturnValue({} as never);
+
+    await createClient();
+
+    expect(
+      (mockedCreateServerClient.mock.calls[0][2] as { cookieOptions: unknown })
+        .cookieOptions,
+    ).toEqual({
+      path: "/",
+      sameSite: "lax",
+      httpOnly: true,
+      secure: true,
+    });
   });
 
   it("reads all request cookies and writes refreshed cookies through the cookie store", async () => {

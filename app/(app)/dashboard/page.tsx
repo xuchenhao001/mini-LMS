@@ -10,9 +10,15 @@ import {
 } from "lucide-react";
 
 import { ConsultationCard } from "@/components/consultations/consultation-card";
+import { PaginationNav } from "@/components/consultations/pagination-nav";
 import { Button } from "@/components/ui/button";
 import { requireProfile } from "@/lib/auth/session";
-import { sortStudentConsultations, countByStatus } from "@/lib/consultations/sort";
+import {
+  DEFAULT_PAGE_SIZE,
+  pageToOffset,
+  parsePageParam,
+  totalPages,
+} from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
 
 export const metadata: Metadata = {
@@ -20,25 +26,46 @@ export const metadata: Metadata = {
   description: "View and manage your Contour consultations.",
 };
 
-export default async function DashboardPage() {
-  const { supabase, user } = await requireProfile();
+type DashboardPageProps = {
+  searchParams: Promise<{ page?: string | string[] }>;
+};
 
-  // RLS lets admins read every consultation, so the student dashboard always
-  // filters to the signed-in owner explicitly instead of relying on RLS alone.
-  const { data, error } = await supabase
-    .from("consultations")
-    .select("*")
-    .eq("student_id", user.id)
-    .order("scheduled_at", { ascending: true });
+export default async function DashboardPage({
+  searchParams,
+}: DashboardPageProps) {
+  const { supabase } = await requireProfile();
+  const params = await searchParams;
+  const page = parsePageParam(params.page);
+  const offset = pageToOffset(page);
 
-  if (error) {
-    console.error("Dashboard consultations query failed:", error.message);
+  // The RPC filters to student_id = auth.uid() (even if the caller is an admin)
+  // and applies the dashboard ordering in SQL, so paging never splits a
+  // client-side sort. Counts come from an own-rows-only SQL aggregate
+  // (student_consultation_status_counts) rather than the page rows, so summary
+  // figures stay accurate beyond the page size — and admins visiting their own
+  // dashboard do not see system-wide totals next to their personal list.
+  const [listResult, countsResult] = await Promise.all([
+    supabase.rpc("list_student_consultations", {
+      p_limit: DEFAULT_PAGE_SIZE,
+      p_offset: offset,
+    }),
+    supabase.rpc("student_consultation_status_counts").single(),
+  ]);
+
+  if (listResult.error || countsResult.error) {
+    console.error(
+      "Dashboard consultations query failed:",
+      listResult.error?.message ?? countsResult.error?.message,
+    );
     throw new Error("Could not load your consultations.");
   }
 
-  const consultations: Consultation[] = data ?? [];
-  const sorted = sortStudentConsultations(consultations);
-  const counts = countByStatus(consultations);
+  const consultations: Consultation[] = listResult.data ?? [];
+  const counts = countsResult.data;
+  const total = counts.total;
+  const pages = totalPages(total, DEFAULT_PAGE_SIZE);
+  const isOutOfRange = total > 0 && page > pages;
+  const lastPageHref = pages > 1 ? `/dashboard?page=${pages}` : "/dashboard";
 
   const summary = [
     {
@@ -57,7 +84,7 @@ export default async function DashboardPage() {
     },
     {
       label: "Total bookings",
-      value: counts.total,
+      value: total,
       icon: ListChecks,
       tile: "bg-brand-sand text-brand-navy",
       note: "Includes cancelled consultations kept for history.",
@@ -133,14 +160,14 @@ export default async function DashboardPage() {
               Scheduled bookings come first, soonest at the top.
             </p>
           </div>
-          {sorted.length > 0 ? (
+          {total > 0 ? (
             <span className="rounded-full bg-brand-sand px-3 py-1 text-xs font-bold text-brand-navy">
-              {sorted.length} {sorted.length === 1 ? "booking" : "bookings"}
+              {total} {total === 1 ? "booking" : "bookings"}
             </span>
           ) : null}
         </div>
 
-        {sorted.length === 0 ? (
+        {total === 0 ? (
           <div className="rounded-[1.9rem] border border-dashed border-brand-navy/20 bg-white/70 px-6 py-12 text-center sm:py-16">
             <span className="mx-auto flex size-16 items-center justify-center rounded-[1.35rem] bg-brand-sky-soft text-brand-blue-ink">
               <CalendarDays className="size-8" aria-hidden="true" />
@@ -160,15 +187,40 @@ export default async function DashboardPage() {
               </Link>
             </Button>
           </div>
-        ) : (
-          <div className="space-y-4">
-            {sorted.map((consultation) => (
-              <ConsultationCard
-                key={consultation.id}
-                consultation={consultation}
-              />
-            ))}
+        ) : isOutOfRange ? (
+          <div className="rounded-[1.9rem] border border-dashed border-brand-navy/20 bg-white/70 px-6 py-12 text-center">
+            <h3 className="text-xl font-extrabold tracking-[-0.02em] text-brand-navy">
+              No consultations on this page
+            </h3>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-brand-muted">
+              You have {total} {total === 1 ? "booking" : "bookings"} across{" "}
+              {pages} {pages === 1 ? "page" : "pages"}.
+            </p>
+            <Button asChild variant="outline" size="lg" className="mt-6 h-11 border-brand-navy/15 bg-white">
+              <Link href={lastPageHref}>
+                {pages > 1 ? `Go to page ${pages}` : "Back to your dashboard"}
+              </Link>
+            </Button>
           </div>
+        ) : (
+          <>
+            <div className="space-y-4">
+              {consultations.map((consultation) => (
+                <ConsultationCard
+                  key={consultation.id}
+                  consultation={consultation}
+                />
+              ))}
+            </div>
+            <PaginationNav
+              page={page}
+              totalPages={pages}
+              total={total}
+              pageSize={DEFAULT_PAGE_SIZE}
+              basePath="/dashboard"
+              itemLabel="booking"
+            />
+          </>
         )}
       </section>
     </div>

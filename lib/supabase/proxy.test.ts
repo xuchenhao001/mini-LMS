@@ -11,6 +11,7 @@ import { updateSession } from "@/lib/supabase/proxy";
 const mockedCreateServerClient = vi.mocked(createServerClient);
 
 type CookieAdapter = {
+  cookieOptions: Record<string, unknown>;
   cookies: {
     getAll: () => { name: string; value: string }[];
     setAll: (
@@ -67,11 +68,32 @@ describe("updateSession (proxy session refresh)", () => {
       "https://project.supabase.co",
       "sb_publishable_test",
     ]);
+    expect(adapter.cookieOptions).toEqual({
+      path: "/",
+      sameSite: "lax",
+      httpOnly: true,
+      secure: false,
+    });
     expect(adapter.cookies.getAll()).toEqual([
       { name: "sb-access-token", value: "existing" },
       { name: "theme", value: "light" },
     ]);
     expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("marks refreshed session cookies Secure in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    await updateSession(new NextRequest("https://lms.example/dashboard"));
+
+    expect(mockedCreateServerClient.mock.calls[0][2]).toMatchObject({
+      cookieOptions: {
+        path: "/",
+        sameSite: "lax",
+        httpOnly: true,
+        secure: true,
+      },
+    });
   });
 
   it("copies refreshed cookies and cache headers to the response and the downstream request", async () => {

@@ -29,10 +29,12 @@ function callbackRequest(url: string): NextRequest {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -97,7 +99,15 @@ describe("GET /auth/callback", () => {
     "//evil.example/steal",
     "/\\evil.example",
     "javascript:alert(1)",
-  ])("rejects an unsafe next target %s and falls back to the dashboard", async (next) => {
+    // Tabs/newlines are stripped by URL parsing and would become "//evil.example".
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    // Dot-segment resolution would turn these into "//evil.example".
+    "/.//evil.example",
+    "/a/..//evil.example",
+    "/%2e%2e//evil.example",
+  ])("rejects an unsafe next target %j and falls back to the dashboard", async (next) => {
     mockExchange({ error: null });
     const params = new URLSearchParams({ code: "abc", next });
 
@@ -107,6 +117,23 @@ describe("GET /auth/callback", () => {
 
     expect(response.headers.get("location")).toBe(
       "http://localhost:3000/dashboard",
+    );
+  });
+
+  it("uses NEXT_PUBLIC_SITE_URL for redirects when configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://lms.example");
+    mockExchange({ error: null });
+
+    const ok = await GET(
+      callbackRequest("http://localhost:3000/auth/callback?code=abc&next=%2Fadmin"),
+    );
+    const failed = await GET(
+      callbackRequest("http://localhost:3000/auth/callback"),
+    );
+
+    expect(ok.headers.get("location")).toBe("https://lms.example/admin");
+    expect(failed.headers.get("location")).toBe(
+      "https://lms.example/login?error=confirmation",
     );
   });
 

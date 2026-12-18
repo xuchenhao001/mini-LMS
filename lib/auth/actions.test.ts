@@ -81,6 +81,7 @@ async function runAction(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
   vi.spyOn(console, "error").mockImplementation(() => {});
   redirectMock.mockImplementation((url: string) => {
     throw new RedirectSignal(url);
@@ -93,6 +94,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -289,6 +291,27 @@ describe("signUpAction", () => {
         emailRedirectTo: "https://app.example/auth/callback?next=/dashboard",
       },
     });
+  });
+
+  it("prefers NEXT_PUBLIC_SITE_URL over the request Origin header for the callback redirect", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://lms.example");
+    const auth = mockSupabase();
+
+    await runAction(() =>
+      signUpAction(
+        {},
+        formData({
+          email: "new@example.com",
+          password: "correct-horse",
+          confirmPassword: "correct-horse",
+        }),
+      ),
+    );
+
+    expect(auth.signUp.mock.calls[0][0].options.emailRedirectTo).toBe(
+      "https://lms.example/auth/callback?next=/dashboard",
+    );
+    expect(headersMock).not.toHaveBeenCalled();
   });
 
   it("falls back to the local development origin when no Origin header is sent", async () => {

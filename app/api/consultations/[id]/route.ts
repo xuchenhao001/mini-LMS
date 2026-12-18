@@ -1,8 +1,17 @@
-import { jsonError, jsonOk, readJsonBody, validationError } from "@/lib/api/http";
+import { enforceRateLimit } from "@/lib/api/rate-limit";
+import {
+  isAllowedOrigin,
+  jsonBodyError,
+  jsonError,
+  jsonOk,
+  readJsonBody,
+  validationError,
+} from "@/lib/api/http";
 import { requireApiContext } from "@/lib/api/session";
 import {
   idParamSchema,
   isFutureInstant,
+  isFutureScheduleViolation,
   PAST_SCHEDULE_MESSAGE,
   updateConsultationSchema,
 } from "@/lib/consultations/validation";
@@ -29,6 +38,16 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   const auth = await requireApiContext();
   if (auth.response) return auth.response;
 
+  if (!isAllowedOrigin(request)) {
+    return jsonError("forbidden", "Cross-origin requests are not allowed.", 403);
+  }
+
+  const limited = await enforceRateLimit(
+    auth.context.supabase,
+    "consultation_update",
+  );
+  if (limited) return limited;
+
   const { id } = await params;
   const parsedId = idParamSchema.safeParse(id);
   if (!parsedId.success) {
@@ -37,10 +56,9 @@ export async function PATCH(request: Request, { params }: RouteParams) {
 
   const body = await readJsonBody(request);
   if (!body.ok) {
-    return jsonError(
-      "bad_request",
+    return jsonBodyError(
+      body.reason,
       "Send a JSON body with either scheduledAt or status.",
-      400,
     );
   }
 
@@ -113,6 +131,18 @@ export async function PATCH(request: Request, { params }: RouteParams) {
 
   if (updateError) {
     console.error("PATCH consultation update failed:", updateError.message);
+    if (isFutureScheduleViolation(updateError)) {
+      return jsonError("validation_error", PAST_SCHEDULE_MESSAGE, 422, {
+        scheduledAt: [PAST_SCHEDULE_MESSAGE],
+      });
+    }
+    if (updateError.code === "23514") {
+      return jsonError(
+        "validation_error",
+        "Check the consultation details and try again.",
+        422,
+      );
+    }
     return jsonError(
       "internal_error",
       "Could not update the consultation. Try again.",

@@ -3,9 +3,14 @@ import { z } from "zod";
 
 import {
   createConsultationSchema,
+  DEFAULT_CONSULTATIONS_PAGE_SIZE,
   firstFieldError,
   idParamSchema,
   isFutureInstant,
+  isFutureScheduleViolation,
+  listConsultationsQuerySchema,
+  MAX_CONSULTATIONS_OFFSET,
+  MAX_CONSULTATIONS_PAGE_SIZE,
   PAST_SCHEDULE_MESSAGE,
   updateConsultationSchema,
   zodFieldErrors,
@@ -317,5 +322,73 @@ describe("idParamSchema", () => {
     expect(idParamSchema.safeParse("1; drop table consultations").success).toBe(
       false,
     );
+  });
+});
+
+describe("listConsultationsQuerySchema", () => {
+  it("defaults to the first page with the default page size", () => {
+    expect(listConsultationsQuerySchema.parse({})).toEqual({
+      limit: DEFAULT_CONSULTATIONS_PAGE_SIZE,
+      offset: 0,
+    });
+  });
+
+  it("coerces valid numeric strings and accepts the boundaries", () => {
+    expect(listConsultationsQuerySchema.parse({ limit: "1", offset: "0" })).toEqual({
+      limit: 1,
+      offset: 0,
+    });
+    expect(
+      listConsultationsQuerySchema.parse({
+        limit: String(MAX_CONSULTATIONS_PAGE_SIZE),
+        offset: String(MAX_CONSULTATIONS_OFFSET),
+      }),
+    ).toEqual({
+      limit: MAX_CONSULTATIONS_PAGE_SIZE,
+      offset: MAX_CONSULTATIONS_OFFSET,
+    });
+  });
+
+  it.each([
+    [{ limit: "0" }, "limit"],
+    [{ limit: "101" }, "limit"],
+    [{ limit: "abc" }, "limit"],
+    [{ limit: "2.5" }, "limit"],
+    [{ offset: "-1" }, "offset"],
+    [{ offset: "abc" }, "offset"],
+    [{ offset: "100001" }, "offset"],
+    [{ limit: "1.5" }, "limit"],
+  ])("rejects %j with a field error under %s", (input, field) => {
+    const result = listConsultationsQuerySchema.safeParse(input);
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(zodFieldErrors(result.error)).toHaveProperty(field);
+    }
+  });
+});
+
+describe("isFutureScheduleViolation", () => {
+  it("matches only the 23514 check violation raised by the future-time trigger", () => {
+    expect(
+      isFutureScheduleViolation({
+        code: "23514",
+        message: "Choose a date and time in the future.",
+      }),
+    ).toBe(true);
+    expect(
+      isFutureScheduleViolation({
+        code: "23514",
+        message: "check constraint violated",
+      }),
+    ).toBe(false);
+    expect(
+      isFutureScheduleViolation({
+        code: "42501",
+        message: "Choose a date and time in the future.",
+      }),
+    ).toBe(false);
+    expect(isFutureScheduleViolation(null)).toBe(false);
+    expect(isFutureScheduleViolation(undefined)).toBe(false);
   });
 });

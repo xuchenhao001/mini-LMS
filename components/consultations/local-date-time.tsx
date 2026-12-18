@@ -15,9 +15,10 @@ const FALLBACK_TIME_ZONE = "UTC";
 
 /**
  * False during SSR and the hydration render, true once running on the client.
- * Date text renders a deterministic en-US/UTC value first (so server HTML and
- * the hydrated client agree) and then switches to the viewer's local locale and
- * timezone without a hydration mismatch or stale server-timezone text.
+ * Date text renders a deterministic en-US/UTC value first, explicitly labelled
+ * "UTC" (so the hydrated client output agrees with the server and no-JS users
+ * never see an unlabelled time in the wrong zone), and then switches to the
+ * viewer's local locale and timezone without a hydration mismatch.
  */
 function useHydrated(): boolean {
   return useSyncExternalStore(
@@ -42,6 +43,11 @@ export function LocalDateTime({
   return (
     <time dateTime={iso} className={className}>
       {text}
+      {hydrated ? null : (
+        <span className="ml-1 text-[0.72em] font-bold tracking-[0.08em] text-brand-muted uppercase">
+          UTC
+        </span>
+      )}
     </time>
   );
 }
@@ -75,6 +81,11 @@ export function LocalDateBadge({
       <span className="mt-1 text-[0.68rem] leading-none font-bold tracking-[0.12em] uppercase">
         {month}
       </span>
+      {hydrated ? null : (
+        <span className="mt-1 text-[0.5rem] leading-none font-bold tracking-[0.1em] uppercase opacity-70">
+          UTC
+        </span>
+      )}
     </time>
   );
 }

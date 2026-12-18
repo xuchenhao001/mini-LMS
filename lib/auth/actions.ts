@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { firstFieldError, zodFieldErrors } from "@/lib/consultations/validation";
+import { getConfiguredSiteOrigin, resolveSiteOrigin } from "@/lib/auth/origin";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState = {
@@ -97,8 +98,11 @@ function fieldErrorsFor(
 }
 
 async function getRequestOrigin(): Promise<string> {
+  const configured = getConfiguredSiteOrigin();
+  if (configured) return configured;
+
   const headerStore = await headers();
-  return headerStore.get("origin") || "http://localhost:3000";
+  return resolveSiteOrigin(headerStore.get("origin"));
 }
 
 export async function signInAction(

@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "node scripts/test-integration.mjs",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
@@ -30,7 +31,6 @@
     "radix-ui": "^1.9.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "shadcn": "^4.24.1",
     "sonner": "^2.0.8",
     "tw-animate-css": "^1.5.0",
     "zod": "^4.6.7"
@@ -42,7 +42,8 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
-    "supabase": "^3.6.0",
+    "shadcn": "^4.24.1",
+    "supabase": "3.6.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"

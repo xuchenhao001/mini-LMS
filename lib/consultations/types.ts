@@ -22,6 +22,9 @@ export type ApiErrorCode =
   | "not_found"
   | "conflict"
   | "forbidden"
+  | "unsupported_media_type"
+  | "payload_too_large"
+  | "rate_limited"
   | "internal_error";
 
 export type ApiErrorPayload = {
@@ -34,4 +37,11 @@ export type ApiErrorPayload = {
 
 export type ApiSuccessPayload<T> = {
   data: T;
+};
+
+export type PaginationMeta = {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
 };

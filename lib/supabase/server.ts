@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+import { getSsrCookieOptions } from "@/lib/supabase/cookies";
 import type { Database } from "@/lib/supabase/database.types";
 
 /**
@@ -23,6 +24,7 @@ export async function createClient() {
   }
 
   return createServerClient<Database>(url, publishableKey, {
+    cookieOptions: getSsrCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll();

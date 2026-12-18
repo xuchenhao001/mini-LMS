@@ -12,6 +12,7 @@
 --   * Admins have a SELECT-only policy across consultations. There is no admin
 --     INSERT/UPDATE/DELETE policy, so the admin view is read-only by design.
 
+create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 
 -- ---------------------------------------------------------------------------

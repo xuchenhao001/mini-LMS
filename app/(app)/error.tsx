@@ -25,9 +25,8 @@ export default function AppError({
         Something went wrong loading this page
       </h1>
       <p className="mt-2 text-[0.95rem] leading-relaxed text-brand-muted">
-        The request did not complete. Try again, and if the problem continues,
-        check that your Supabase project is running and your environment
-        variables are set.
+        The request did not complete. Try again in a moment, and if the problem
+        continues, check back shortly.
       </p>
       <Button type="button" size="lg" onClick={reset} className="mt-6 h-12 px-5">
         <RotateCw className="size-4" aria-hidden="true" />

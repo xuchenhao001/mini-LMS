@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/consultations/route";
 import { jsonError } from "@/lib/api/http";
 import { requireApiContext } from "@/lib/api/session";
-import type { Consultation } from "@/lib/consultations/types";
+import type { Consultation, PaginationMeta } from "@/lib/consultations/types";
+import {
+  DEFAULT_CONSULTATIONS_PAGE_SIZE,
+  MAX_CONSULTATIONS_PAGE_SIZE,
+  PAST_SCHEDULE_MESSAGE,
+} from "@/lib/consultations/validation";
 import { createFakeConsultationsDb } from "@/tests/helpers/fake-consultations-db";
 import {
   CONSULTATION_ID,
@@ -38,10 +43,18 @@ function mockUnauthenticated() {
   });
 }
 
-function postRequest(body: unknown, raw?: string): Request {
+function getRequest(query = ""): Request {
+  return new Request(`${URL}${query}`, { method: "GET" });
+}
+
+function postRequest(
+  body: unknown,
+  raw?: string,
+  headers: Record<string, string> = {},
+): Request {
   return new Request(URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: raw ?? JSON.stringify(body),
   });
 }
@@ -64,6 +77,7 @@ type ErrorBody = {
   };
 };
 type SuccessBody<T> = { data: T };
+type PaginatedBody<T> = { data: T; pagination: PaginationMeta };
 
 async function readBody<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
@@ -86,7 +100,7 @@ describe("GET /api/consultations", () => {
     mockUnauthenticated();
     const db = createFakeConsultationsDb();
 
-    const response = await GET();
+    const response = await GET(getRequest());
 
     expect(response.status).toBe(401);
     expect(await readBody<ErrorBody>(response)).toEqual({
@@ -96,7 +110,7 @@ describe("GET /api/consultations", () => {
     expect(mockedRequireApiContext).toHaveBeenCalledTimes(1);
   });
 
-  it("returns visible consultations ordered by scheduled time with no-store headers", async () => {
+  it("returns the first page of visible consultations ordered by scheduled time with pagination meta and no-store headers", async () => {
     const earlier = makeConsultation({
       id: CONSULTATION_ID,
       scheduled_at: "2030-06-10T10:00:00.000Z",
@@ -109,8 +123,8 @@ describe("GET /api/consultations", () => {
     const db = createFakeConsultationsDb([later, earlier]);
     authenticate(db);
 
-    const response = await GET();
-    const body = await readBody<SuccessBody<Consultation[]>>(response);
+    const response = await GET(getRequest());
+    const body = await readBody<PaginatedBody<Consultation[]>>(response);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe(
@@ -121,25 +135,206 @@ describe("GET /api/consultations", () => {
       CONSULTATION_ID,
       later.id,
     ]);
+    expect(body.pagination).toEqual({
+      limit: DEFAULT_CONSULTATIONS_PAGE_SIZE,
+      offset: 0,
+      total: 2,
+      hasMore: false,
+    });
     expect(db.calls).toHaveLength(1);
     expect(db.calls[0]).toMatchObject({
       operation: "select",
       selectColumns: "*",
-      order: { column: "scheduled_at", ascending: true },
+      countRequested: "exact",
+      orders: [
+        { column: "scheduled_at", ascending: true },
+        { column: "id", ascending: true },
+      ],
+      range: { from: 0, to: DEFAULT_CONSULTATIONS_PAGE_SIZE - 1 },
       cardinality: "many",
     });
   });
 
-  it("returns an empty list when there are no visible rows", async () => {
+  it("returns an empty first page when there are no visible rows", async () => {
     const db = createFakeConsultationsDb([]);
     authenticate(db);
 
-    const response = await GET();
+    const response = await GET(getRequest());
 
     expect(response.status).toBe(200);
-    expect(await readBody<SuccessBody<Consultation[]>>(response)).toEqual({
+    expect(await readBody<PaginatedBody<Consultation[]>>(response)).toEqual({
       data: [],
+      pagination: {
+        limit: DEFAULT_CONSULTATIONS_PAGE_SIZE,
+        offset: 0,
+        total: 0,
+        hasMore: false,
+      },
     });
+  });
+
+  it("paginates with limit and offset while reporting the total across all pages", async () => {
+    const rows = Array.from({ length: 5 }, (_, index) =>
+      makeConsultation({
+        id: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb${index}`,
+        scheduled_at: `2030-06-1${index}T10:00:00.000Z`,
+      }),
+    );
+    const db = createFakeConsultationsDb(rows);
+    authenticate(db);
+
+    const middle = await GET(getRequest("?limit=2&offset=1"));
+    const middleBody = await readBody<PaginatedBody<Consultation[]>>(middle);
+
+    expect(middle.status).toBe(200);
+    expect(middleBody.data.map((row) => row.id)).toEqual([
+      rows[1].id,
+      rows[2].id,
+    ]);
+    expect(middleBody.pagination).toEqual({
+      limit: 2,
+      offset: 1,
+      total: 5,
+      hasMore: true,
+    });
+    expect(db.calls[0].range).toEqual({ from: 1, to: 2 });
+
+    const last = await GET(getRequest("?limit=2&offset=4"));
+    const lastBody = await readBody<PaginatedBody<Consultation[]>>(last);
+    expect(lastBody.data.map((row) => row.id)).toEqual([rows[4].id]);
+    expect(lastBody.pagination).toEqual({
+      limit: 2,
+      offset: 4,
+      total: 5,
+      hasMore: false,
+    });
+
+    const pastEnd = await GET(getRequest("?limit=2&offset=10"));
+    const pastEndBody = await readBody<PaginatedBody<Consultation[]>>(pastEnd);
+    expect(pastEndBody.data).toEqual([]);
+    expect(pastEndBody.pagination).toEqual({
+      limit: 2,
+      offset: 10,
+      total: 5,
+      hasMore: false,
+    });
+  });
+
+  it("accepts the maximum page size boundary", async () => {
+    const db = createFakeConsultationsDb([]);
+    authenticate(db);
+
+    const response = await GET(getRequest(`?limit=${MAX_CONSULTATIONS_PAGE_SIZE}`));
+
+    expect(response.status).toBe(200);
+    expect((await readBody<PaginatedBody<Consultation[]>>(response)).pagination.limit).toBe(
+      MAX_CONSULTATIONS_PAGE_SIZE,
+    );
+    expect(db.calls[0].range).toEqual({
+      from: 0,
+      to: MAX_CONSULTATIONS_PAGE_SIZE - 1,
+    });
+  });
+
+  it.each([
+    ["limit=0", "limit"],
+    ["limit=101", "limit"],
+    ["limit=abc", "limit"],
+    ["limit=2.5", "limit"],
+    ["limit=-1", "limit"],
+    ["offset=-1", "offset"],
+    ["offset=abc", "offset"],
+    ["offset=100001", "offset"],
+  ])("rejects invalid pagination query ?%s with 422 and does not query", async (query, field) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await GET(getRequest(`?${query}`));
+    const body = await readBody<ErrorBody>(response);
+
+    expect(response.status).toBe(422);
+    expect(body.error.code).toBe("validation_error");
+    expect(body.error.fieldErrors).toHaveProperty(field);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("treats empty limit and offset query values as absent and uses the defaults", async () => {
+    const db = createFakeConsultationsDb([]);
+    authenticate(db);
+
+    const response = await GET(getRequest("?limit=&offset="));
+    const body = await readBody<PaginatedBody<Consultation[]>>(response);
+
+    expect(response.status).toBe(200);
+    expect(body.pagination).toEqual({
+      limit: DEFAULT_CONSULTATIONS_PAGE_SIZE,
+      offset: 0,
+      total: 0,
+      hasMore: false,
+    });
+    expect(db.calls[0].range).toEqual({
+      from: 0,
+      to: DEFAULT_CONSULTATIONS_PAGE_SIZE - 1,
+    });
+  });
+
+  it("returns an empty page with the real total when the offset is past the end (PostgREST 416 fallback)", async () => {
+    const rows = [
+      makeConsultation({
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+        scheduled_at: "2030-06-11T10:00:00.000Z",
+      }),
+      makeConsultation({
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+        scheduled_at: "2030-06-12T10:00:00.000Z",
+      }),
+    ];
+    const db = createFakeConsultationsDb(rows);
+    authenticate(db);
+
+    const response = await GET(getRequest("?limit=2&offset=2"));
+    const body = await readBody<PaginatedBody<Consultation[]>>(response);
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual({
+      data: [],
+      pagination: { limit: 2, offset: 2, total: 2, hasMore: false },
+    });
+    // First call hits the range (416 in PostgREST); the fallback is a HEAD count.
+    expect(db.calls).toHaveLength(2);
+    expect(db.calls[0]).toMatchObject({
+      selectColumns: "*",
+      range: { from: 2, to: 3 },
+      countRequested: "exact",
+    });
+    expect(db.calls[1]).toMatchObject({
+      operation: "select",
+      selectColumns: "id",
+      countRequested: "exact",
+      headRequested: true,
+    });
+  });
+
+  it("returns a generic 500 when the 416 count fallback itself fails", async () => {
+    const db = createFakeConsultationsDb([
+      makeConsultation({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1" }),
+    ]);
+    db.errors.count = { message: "count query failed" };
+    authenticate(db);
+
+    const response = await GET(getRequest("?limit=2&offset=5"));
+
+    expect(response.status).toBe(500);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "internal_error",
+        message: "Could not load consultations. Try again.",
+      },
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "GET /api/consultations count fallback failed:",
+      "count query failed",
+    );
   });
 
   it("returns a generic 500 and logs the database error when the query fails", async () => {
@@ -147,7 +342,7 @@ describe("GET /api/consultations", () => {
     db.errors.select = { message: "relation does not exist" };
     authenticate(db);
 
-    const response = await GET();
+    const response = await GET(getRequest());
     const body = await readBody<ErrorBody>(response);
 
     expect(response.status).toBe(500);
@@ -174,6 +369,7 @@ describe("POST /api/consultations", () => {
 
     expect(response.status).toBe(401);
     expect(db.calls).toHaveLength(0);
+    expect(db.rpcCalls).toHaveLength(0);
   });
 
   it("rejects malformed JSON with 400 bad_request", async () => {
@@ -191,6 +387,130 @@ describe("POST /api/consultations", () => {
       },
     });
     expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["text/plain", "text/plain"],
+    ["form encoded", "application/x-www-form-urlencoded"],
+    ["a missing content type", ""],
+  ])("rejects a JSON body sent as %s with 415 and never inserts", async (_label, contentType) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+    const headers: Record<string, string> = {};
+    if (contentType) headers["Content-Type"] = contentType;
+    else headers["Content-Type"] = "";
+
+    const response = await POST(
+      new Request(URL, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(validBody()),
+      }),
+    );
+
+    expect(response.status).toBe(415);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "unsupported_media_type",
+        message: "Send a JSON body with Content-Type: application/json.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects an oversized body with 413 and never inserts", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody({ reason: "x".repeat(20_000) })),
+    );
+
+    expect(response.status).toBe(413);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "payload_too_large",
+        message: "The request body is too large.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a cross-origin request with 403 before rate limiting or inserting", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { Origin: "https://evil.example" }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "forbidden",
+        message: "Cross-origin requests are not allowed.",
+      },
+    });
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("allows a same-origin request that carries an Origin header", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await POST(
+      postRequest(validBody(), undefined, { Origin: "http://localhost:3000" }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(db.calls).toHaveLength(1);
+  });
+
+  it("consumes the per-user create quota before handling the body", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    await POST(postRequest(validBody()));
+
+    expect(db.rpcCalls).toEqual([
+      { fn: "consume_rate_limit", args: { p_action: "consultation_create" } },
+    ]);
+  });
+
+  it("returns 429 rate_limited with Retry-After and never inserts when the quota is exhausted", async () => {
+    const db = createFakeConsultationsDb();
+    db.setRpcOutcome("consume_rate_limit", { data: false });
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("300");
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Too many requests. Wait a few minutes and try again.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("still books when the optional rate-limit check errors (fails open)", async () => {
+    const db = createFakeConsultationsDb();
+    db.setRpcOutcome("consume_rate_limit", {
+      error: { message: "rpc unavailable" },
+    });
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(201);
+    expect(console.error).toHaveBeenCalledWith(
+      "Rate limit check failed (consultation_create):",
+      "rpc unavailable",
+    );
+    expect(db.calls).toHaveLength(1);
   });
 
   it.each([
@@ -400,6 +720,26 @@ describe("POST /api/consultations", () => {
       error: {
         code: "validation_error",
         message: "Check the consultation details and try again.",
+      },
+    });
+  });
+
+  it("maps the database future-time trigger violation to a scheduledAt field error", async () => {
+    const db = createFakeConsultationsDb();
+    db.errors.insert = {
+      code: "23514",
+      message: "Choose a date and time in the future.",
+    };
+    authenticate(db);
+
+    const response = await POST(postRequest(validBody()));
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: PAST_SCHEDULE_MESSAGE,
+        fieldErrors: { scheduledAt: [PAST_SCHEDULE_MESSAGE] },
       },
     });
   });

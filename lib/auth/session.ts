@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -49,8 +50,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
  * no valid session. Throws when a session exists without a profile, because
  * that means the database trigger/migration is missing rather than a normal
  * signed-out state.
+ *
+ * Memoised with React `cache()` so the layout and page guards (which render
+ * concurrently) share one claims verification and one profile query per
+ * request. Outside a React render context (e.g. unit tests) it simply calls
+ * through.
  */
-export async function getAuthContext(): Promise<AuthContext | null> {
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const supabase = await createClient();
   const user = await getVerifiedUser(supabase);
   if (!user) return null;
@@ -77,7 +83,7 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     user,
     profile: { ...profile, email: user.email },
   };
-}
+});
 
 /** Layout/page guard: redirects signed-out visitors to /login. */
 export async function requireProfile(): Promise<AuthContext> {

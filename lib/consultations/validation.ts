@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+// Zod 4 JIT-compiles object parsers with `new Function()`, which strict CSP
+// (`script-src` without 'unsafe-eval') reports as a violation even though Zod
+// catches the error and falls back. Disable JIT globally; schemas are small, so
+// the interpreted parser is equivalent here. This module is imported by every
+// client and server path that uses Zod.
+z.config({ jitless: true });
+
 export const MAX_NAME_LENGTH = 80;
 export const MAX_REASON_LENGTH = 1000;
 
@@ -66,7 +73,42 @@ export type UpdateConsultationInput = z.infer<typeof updateConsultationSchema>;
 
 export const idParamSchema = z.uuid({ error: "Consultation not found." });
 
+export const DEFAULT_CONSULTATIONS_PAGE_SIZE = 50;
+export const MAX_CONSULTATIONS_PAGE_SIZE = 100;
+export const MAX_CONSULTATIONS_OFFSET = 100_000;
+
+/** Query parameters for `GET /api/consultations` (offset pagination). */
+export const listConsultationsQuerySchema = z.object({
+  limit: z.coerce
+    .number({ error: "Choose a valid page size." })
+    .int("Choose a valid page size.")
+    .min(1, "Choose a valid page size.")
+    .max(
+      MAX_CONSULTATIONS_PAGE_SIZE,
+      `Use ${MAX_CONSULTATIONS_PAGE_SIZE} or fewer consultations per page.`,
+    )
+    .default(DEFAULT_CONSULTATIONS_PAGE_SIZE),
+  offset: z.coerce
+    .number({ error: "Choose a valid offset." })
+    .int("Choose a valid offset.")
+    .min(0, "Choose a valid offset.")
+    .max(MAX_CONSULTATIONS_OFFSET, "Choose a valid offset.")
+    .default(0),
+});
+
 export const PAST_SCHEDULE_MESSAGE = "Choose a date and time in the future.";
+
+/**
+ * True when Postgres rejected a write because of the database future-time
+ * trigger (`enforce_future_consultation`), which raises check-violation 23514
+ * with a "future" message.
+ */
+export function isFutureScheduleViolation(error: {
+  code?: string | null;
+  message?: string | null;
+} | null | undefined): boolean {
+  return error?.code === "23514" && /future/i.test(error.message ?? "");
+}
 
 /** True when the instant is strictly after `now` (milliseconds since epoch). */
 export function isFutureInstant(

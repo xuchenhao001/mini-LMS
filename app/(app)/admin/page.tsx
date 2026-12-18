@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   Ban,
   CalendarClock,
@@ -9,7 +10,9 @@ import {
 } from "lucide-react";
 
 import { LocalDateTime } from "@/components/consultations/local-date-time";
+import { PaginationNav } from "@/components/consultations/pagination-nav";
 import { StatusBadge } from "@/components/consultations/status-badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -19,7 +22,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requireAdmin } from "@/lib/auth/session";
-import { countByStatus } from "@/lib/consultations/sort";
+import {
+  DEFAULT_PAGE_SIZE,
+  pageToOffset,
+  parsePageParam,
+  totalPages,
+} from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
 
 export const metadata: Metadata = {
@@ -27,28 +35,57 @@ export const metadata: Metadata = {
   description: "Read-only admin view of every consultation across the system.",
 };
 
-export default async function AdminPage() {
+type AdminPageProps = {
+  searchParams: Promise<{ page?: string | string[] }>;
+};
+
+export default async function AdminPage({ searchParams }: AdminPageProps) {
   const { supabase } = await requireAdmin();
+  const params = await searchParams;
+  const page = parsePageParam(params.page);
+  const offset = pageToOffset(page);
 
   // RLS policy "Admins can read all consultations" returns every row for an
   // admin. Students never reach this query because requireAdmin redirects them.
-  const { data, error } = await supabase
-    .from("consultations")
-    .select("*")
-    .order("scheduled_at", { ascending: true });
+  // Counts are read first from one SQL aggregate: they drive the summary cards
+  // and let out-of-range/empty pages skip the row query entirely (PostgREST
+  // rejects an offset at or past the end of the result set with 416).
+  const { data: counts, error: countsError } = await supabase
+    .rpc("consultation_status_counts")
+    .single();
 
-  if (error) {
-    console.error("Admin consultations query failed:", error.message);
+  if (countsError) {
+    console.error("Admin consultation counts query failed:", countsError.message);
     throw new Error("Could not load all consultations.");
   }
 
-  const consultations: Consultation[] = data ?? [];
-  const counts = countByStatus(consultations);
+  const total = counts.total;
+  const pages = totalPages(total, DEFAULT_PAGE_SIZE);
+  const isOutOfRange = total > 0 && page > pages;
+  const lastPageHref = pages > 1 ? `/admin?page=${pages}` : "/admin";
+
+  let consultations: Consultation[] = [];
+
+  if (total > 0 && !isOutOfRange) {
+    const { data, error } = await supabase
+      .from("consultations")
+      .select("*")
+      .order("scheduled_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + DEFAULT_PAGE_SIZE - 1);
+
+    if (error && error.code !== "PGRST103") {
+      console.error("Admin consultations query failed:", error.message);
+      throw new Error("Could not load all consultations.");
+    }
+
+    consultations = data ?? [];
+  }
 
   const summary = [
     {
       label: "All consultations",
-      value: counts.total,
+      value: total,
       icon: Users,
       tile: "bg-brand-sky-soft text-brand-blue-ink",
     },
@@ -143,12 +180,11 @@ export default async function AdminPage() {
             </p>
           </div>
           <span className="rounded-full bg-brand-sand px-3 py-1 text-xs font-bold text-brand-navy">
-            {consultations.length}{" "}
-            {consultations.length === 1 ? "consultation" : "consultations"}
+            {total} {total === 1 ? "consultation" : "consultations"}
           </span>
         </div>
 
-        {consultations.length === 0 ? (
+        {total === 0 ? (
           <div className="px-6 py-14 text-center">
             <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-sand text-brand-navy">
               <CalendarClock className="size-7" aria-hidden="true" />
@@ -161,57 +197,91 @@ export default async function AdminPage() {
               in this register.
             </p>
           </div>
+        ) : isOutOfRange ? (
+          <div className="px-6 py-14 text-center">
+            <h3 className="text-lg font-extrabold tracking-[-0.02em] text-brand-navy">
+              No consultations on this page
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-brand-muted">
+              There are {total} {total === 1 ? "consultation" : "consultations"}{" "}
+              across {pages} {pages === 1 ? "page" : "pages"}.
+            </p>
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              className="mt-5 h-11 border-brand-navy/15 bg-white"
+            >
+              <Link href={lastPageHref}>
+                {pages > 1 ? `Go to page ${pages}` : "Back to the register"}
+              </Link>
+            </Button>
+          </div>
         ) : (
-          <Table className="min-w-[780px]">
-            <TableHeader>
-              <TableRow className="border-brand-line/80 bg-brand-sand/45 hover:bg-brand-sand/45">
-                <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
-                  Student
-                </TableHead>
-                <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
-                  Reason
-                </TableHead>
-                <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
-                  Scheduled for
-                </TableHead>
-                <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
-                  Status
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {consultations.map((consultation) => (
-                <TableRow
-                  key={consultation.id}
-                  className="border-brand-line/65 hover:bg-brand-cream/60"
-                >
-                  <TableCell className="px-5 py-4 align-top whitespace-normal sm:px-6">
-                    <p className="text-sm font-bold text-brand-navy">
-                      {consultation.first_name} {consultation.last_name}
-                    </p>
-                    <p
-                      className="mt-1 font-mono text-[0.7rem] text-brand-muted"
-                      title={consultation.student_id}
+          <>
+            <div>
+              <Table className="min-w-[780px]">
+                <TableHeader>
+                  <TableRow className="border-brand-line/80 bg-brand-sand/45 hover:bg-brand-sand/45">
+                    <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
+                      Student
+                    </TableHead>
+                    <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
+                      Reason
+                    </TableHead>
+                    <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
+                      Scheduled for
+                    </TableHead>
+                    <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
+                      Status
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {consultations.map((consultation) => (
+                    <TableRow
+                      key={consultation.id}
+                      className="border-brand-line/65 hover:bg-brand-cream/60"
                     >
-                      ID {consultation.student_id.slice(0, 8)}…
-                    </p>
-                  </TableCell>
-                  <TableCell className="max-w-[26rem] min-w-[15rem] px-4 py-4 align-top text-sm leading-relaxed whitespace-normal text-brand-muted">
-                    {consultation.reason}
-                  </TableCell>
-                  <TableCell className="px-4 py-4 align-top whitespace-normal">
-                    <LocalDateTime
-                      iso={consultation.scheduled_at}
-                      className="block min-w-[11.5rem] text-sm leading-relaxed font-semibold text-brand-navy"
-                    />
-                  </TableCell>
-                  <TableCell className="px-5 py-4 align-top whitespace-normal sm:px-6">
-                    <StatusBadge status={consultation.status} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                      <TableCell className="px-5 py-4 align-top whitespace-normal sm:px-6">
+                        <p className="text-sm font-bold text-brand-navy">
+                          {consultation.first_name} {consultation.last_name}
+                        </p>
+                        <p
+                          className="mt-1 font-mono text-[0.7rem] text-brand-muted"
+                          title={consultation.student_id}
+                        >
+                          ID {consultation.student_id.slice(0, 8)}…
+                        </p>
+                      </TableCell>
+                      <TableCell className="max-w-[26rem] min-w-[15rem] px-4 py-4 align-top text-sm leading-relaxed whitespace-normal text-brand-muted">
+                        {consultation.reason}
+                      </TableCell>
+                      <TableCell className="px-4 py-4 align-top whitespace-normal">
+                        <LocalDateTime
+                          iso={consultation.scheduled_at}
+                          className="block min-w-[11.5rem] text-sm leading-relaxed font-semibold text-brand-navy"
+                        />
+                      </TableCell>
+                      <TableCell className="px-5 py-4 align-top whitespace-normal sm:px-6">
+                        <StatusBadge status={consultation.status} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="border-t border-brand-line/70 px-5 py-4 sm:px-6">
+              <PaginationNav
+                page={page}
+                totalPages={pages}
+                total={total}
+                pageSize={DEFAULT_PAGE_SIZE}
+                basePath="/admin"
+                itemLabel="consultation"
+              />
+            </div>
+          </>
         )}
       </section>
     </div>

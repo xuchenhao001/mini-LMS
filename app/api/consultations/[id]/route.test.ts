@@ -14,6 +14,7 @@ import {
   OTHER_STUDENT_ID,
   STUDENT_ID,
 } from "@/tests/helpers/fixtures";
+import { PAST_SCHEDULE_MESSAGE } from "@/lib/consultations/validation";
 
 vi.mock("@/lib/api/session", () => ({
   requireApiContext: vi.fn(),
@@ -33,19 +34,27 @@ function authenticate(
 
 function patchRequest(
   body: unknown,
-  options: { raw?: string; id?: string } = {},
+  options: {
+    raw?: string;
+    id?: string;
+    headers?: Record<string, string>;
+  } = {},
 ): Request {
   const id = options.id ?? CONSULTATION_ID;
   return new Request(`http://localhost:3000/api/consultations/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...options.headers },
     body: options.raw ?? JSON.stringify(body),
   });
 }
 
 function invokePatch(
   body: unknown,
-  options: { raw?: string; id?: string } = {},
+  options: {
+    raw?: string;
+    id?: string;
+    headers?: Record<string, string>;
+  } = {},
 ) {
   const id = options.id ?? CONSULTATION_ID;
   return PATCH(patchRequest(body, options), {
@@ -106,6 +115,88 @@ describe("PATCH /api/consultations/:id — request validation", () => {
       code: "bad_request",
       message: "Send a JSON body with either scheduledAt or status.",
     });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["text/plain", "text/plain"],
+    ["form encoded", "application/x-www-form-urlencoded"],
+  ])("rejects a JSON body sent as %s with 415 before querying", async (_label, contentType) => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch(
+      { status: "completed" },
+      { headers: { "Content-Type": contentType } },
+    );
+
+    expect(response.status).toBe(415);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "unsupported_media_type",
+        message: "Send a JSON body with Content-Type: application/json.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects an oversized body with 413 before querying", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch({
+      status: "completed",
+      padding: "x".repeat(20_000),
+    });
+
+    expect(response.status).toBe(413);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "payload_too_large",
+        message: "The request body is too large.",
+      },
+    });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects a cross-origin request with 403 before rate limiting or querying", async () => {
+    const db = createFakeConsultationsDb();
+    authenticate(db);
+
+    const response = await invokePatch(
+      { status: "completed" },
+      { headers: { Origin: "https://evil.example" } },
+    );
+
+    expect(response.status).toBe(403);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "forbidden",
+        message: "Cross-origin requests are not allowed.",
+      },
+    });
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("consumes the per-user update quota and returns 429 with Retry-After when it is exhausted", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.setRpcOutcome("consume_rate_limit", { data: false });
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("300");
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Too many requests. Wait a few minutes and try again.",
+      },
+    });
+    expect(db.rpcCalls).toEqual([
+      { fn: "consume_rate_limit", args: { p_action: "consultation_update" } },
+    ]);
     expect(db.calls).toHaveLength(0);
   });
 
@@ -428,6 +519,44 @@ describe("PATCH /api/consultations/:id — updates", () => {
       "PATCH consultation update failed:",
       "deadlock detected",
     );
+  });
+
+  it("maps the database future-time trigger violation on reschedule to a scheduledAt field error", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.errors.update = {
+      code: "23514",
+      message: "Choose a date and time in the future.",
+    };
+    authenticate(db);
+
+    const response = await invokePatch({
+      scheduledAt: "2030-06-20T10:00:00.000Z",
+    });
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: PAST_SCHEDULE_MESSAGE,
+        fieldErrors: { scheduledAt: [PAST_SCHEDULE_MESSAGE] },
+      },
+    });
+  });
+
+  it("maps any other check-constraint violation (23514) on update to a generic 422", async () => {
+    const db = createFakeConsultationsDb([makeConsultation()]);
+    db.errors.update = { code: "23514", message: "check constraint violated" };
+    authenticate(db);
+
+    const response = await invokePatch({ status: "completed" });
+
+    expect(response.status).toBe(422);
+    expect(await readBody<ErrorBody>(response)).toEqual({
+      error: {
+        code: "validation_error",
+        message: "Check the consultation details and try again.",
+      },
+    });
   });
 
   it("returns 409 when the conditional update matches no rows (race/RLS refusal)", async () => {

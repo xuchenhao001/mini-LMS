@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getConfiguredSiteOrigin } from "@/lib/auth/origin";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { createClient } from "@/lib/supabase/server";
 
@@ -9,7 +10,8 @@ import { createClient } from "@/lib/supabase/server";
  * `next` path (default `/dashboard`).
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = getConfiguredSiteOrigin() ?? new URL(request.url).origin;
   const code = searchParams.get("code");
   const next = safeNextPath(searchParams.get("next"));
 

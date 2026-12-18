@@ -4,9 +4,10 @@ import type { Consultation, ConsultationStatus } from "@/lib/consultations/types
 
 /**
  * In-memory stand-in for the Supabase query builder used by the consultation
- * Route Handlers. It executes only the operations those handlers use and
- * records every call so tests can assert on filters and payloads without a
- * running PostgREST.
+ * Route Handlers. It executes only the operations those handlers use
+ * (select/filter/order/range with optional exact count, insert, update and the
+ * `consume_rate_limit` RPC) and records every call so tests can assert on
+ * filters, ordering and payloads without a running PostgREST.
  */
 
 type FakeDbError = {
@@ -17,20 +18,27 @@ type FakeDbError = {
 };
 
 type Filter = { column: string; op: "eq" | "neq"; value: string };
+type Order = { column: string; ascending: boolean };
 
 type RecordedCall = {
   operation: "select" | "insert" | "update";
   payload?: Record<string, unknown>;
   filters: Filter[];
-  order?: { column: string; ascending: boolean };
+  orders: Order[];
+  range?: { from: number; to: number };
   selectColumns?: string;
+  countRequested?: "exact" | null;
+  headRequested?: boolean;
   cardinality: "many" | "single" | "maybeSingle";
 };
 
 type FakeResult = {
   data: unknown;
   error: FakeDbError | null;
+  count?: number | null;
 };
+
+type RpcOutcome = { data: unknown; error: FakeDbError | null };
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -39,25 +47,39 @@ function clone<T>(value: T): T {
 export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
   const rows: Consultation[] = initialRows.map(clone);
   const calls: RecordedCall[] = [];
+  const rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
   const errors: {
     select?: FakeDbError;
     lookup?: FakeDbError;
+    count?: FakeDbError;
     insert?: FakeDbError;
     update?: FakeDbError;
   } = {};
+  const rpcOutcomes: Record<string, RpcOutcome> = {};
   let forceEmptyUpdate = false;
 
   class Query {
     private operation: "select" | "insert" | "update" | null = null;
     private payload?: Record<string, unknown>;
     private filters: Filter[] = [];
-    private orderBy?: { column: string; ascending: boolean };
+    private orders: Order[] = [];
+    private rangeBounds?: { from: number; to: number };
     private selectColumns?: string;
+    private countRequested: "exact" | null = null;
+    private headRequested = false;
     private cardinality: "many" | "single" | "maybeSingle" = "many";
 
-    select(columns = "*") {
+    select(
+      columns = "*",
+      options?: {
+        count?: "exact" | "planned" | "estimated" | null;
+        head?: boolean;
+      },
+    ) {
       if (!this.operation) this.operation = "select";
       this.selectColumns = columns;
+      this.countRequested = options?.count === "exact" ? "exact" : null;
+      this.headRequested = options?.head === true;
       return this;
     }
 
@@ -74,7 +96,12 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
     }
 
     order(column: string, options?: { ascending?: boolean }) {
-      this.orderBy = { column, ascending: options?.ascending !== false };
+      this.orders.push({ column, ascending: options?.ascending !== false });
+      return this;
+    }
+
+    range(from: number, to: number) {
+      this.rangeBounds = { from, to };
       return this;
     }
 
@@ -112,13 +139,17 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
       });
     }
 
-    private finish(resultRows: Consultation[]): FakeResult {
+    private finish(resultRows: Consultation[], count: number | null = null): FakeResult {
       if (this.cardinality === "many") {
-        return { data: resultRows.map(clone), error: null };
+        return { data: resultRows.map(clone), error: null, count };
       }
 
       if (this.cardinality === "maybeSingle") {
-        return { data: resultRows[0] ? clone(resultRows[0]) : null, error: null };
+        return {
+          data: resultRows[0] ? clone(resultRows[0]) : null,
+          error: null,
+          count,
+        };
       }
 
       if (resultRows.length !== 1) {
@@ -128,10 +159,11 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
             code: "PGRST116",
             message: "JSON object requested, multiple (or no) rows returned",
           },
+          count,
         };
       }
 
-      return { data: clone(resultRows[0]), error: null };
+      return { data: clone(resultRows[0]), error: null, count };
     }
 
     private async execute(): Promise<FakeResult> {
@@ -140,8 +172,11 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
         operation,
         payload: this.payload ? clone(this.payload) : undefined,
         filters: this.filters.map((filter) => ({ ...filter })),
-        order: this.orderBy ? { ...this.orderBy } : undefined,
+        orders: this.orders.map((order) => ({ ...order })),
+        range: this.rangeBounds ? { ...this.rangeBounds } : undefined,
         selectColumns: this.selectColumns,
+        countRequested: this.countRequested,
+        headRequested: this.headRequested,
         cardinality: this.cardinality,
       });
 
@@ -151,16 +186,44 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
         if (error) return { data: null, error };
 
         let result = rows.filter((row) => this.matches(row));
-        if (this.orderBy) {
-          const { column, ascending } = this.orderBy;
+        if (this.orders.length > 0) {
           result = [...result].sort((a, b) => {
-            const left = String(a[column as keyof Consultation]);
-            const right = String(b[column as keyof Consultation]);
-            if (left === right) return 0;
-            return (left < right ? -1 : 1) * (ascending ? 1 : -1);
+            for (const { column, ascending } of this.orders) {
+              const left = String(a[column as keyof Consultation]);
+              const right = String(b[column as keyof Consultation]);
+              if (left === right) continue;
+              return (left < right ? -1 : 1) * (ascending ? 1 : -1);
+            }
+            return 0;
           });
         }
-        return this.finish(result);
+        const total = result.length;
+
+        if (this.headRequested) {
+          if (errors.count) return { data: null, error: errors.count };
+          return {
+            data: null,
+            error: null,
+            count: this.countRequested === "exact" ? total : null,
+          };
+        }
+
+        if (this.rangeBounds) {
+          // Mirrors PostgREST: a range starting at or past the end of the
+          // result set (with a non-zero offset) fails with 416 / PGRST103.
+          if (this.rangeBounds.from > 0 && this.rangeBounds.from >= total) {
+            return {
+              data: null,
+              error: {
+                code: "PGRST103",
+                message: "Requested range not satisfiable",
+                details: `An offset of ${this.rangeBounds.from} was requested, but there are only ${total} rows.`,
+              },
+            };
+          }
+          result = result.slice(this.rangeBounds.from, this.rangeBounds.to + 1);
+        }
+        return this.finish(result, this.countRequested === "exact" ? total : null);
       }
 
       if (operation === "insert") {
@@ -206,8 +269,14 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
       }
 
       return {
-        select(columns = "*") {
-          return new Query().select(columns);
+        select(
+          columns = "*",
+          options?: {
+            count?: "exact" | "planned" | "estimated" | null;
+            head?: boolean;
+          },
+        ) {
+          return new Query().select(columns, options);
         },
         insert(payload: Record<string, unknown> | Record<string, unknown>[]) {
           return new Query().insert(payload);
@@ -217,13 +286,31 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
         },
       };
     },
+    async rpc(fn: string, args: Record<string, unknown> = {}) {
+      rpcCalls.push({ fn, args: { ...args } });
+      const outcome = rpcOutcomes[fn];
+      if (outcome) return outcome;
+      if (fn === "consume_rate_limit") return { data: true, error: null };
+      return {
+        data: null,
+        error: { message: `Unexpected RPC in fake Supabase client: ${fn}` },
+      };
+    },
   };
 
   return {
     client,
     rows,
     calls,
+    rpcCalls,
     errors,
+    /** Overrides the next (and later) result of an RPC, e.g. consume_rate_limit. */
+    setRpcOutcome(fn: string, outcome: Partial<RpcOutcome>) {
+      rpcOutcomes[fn] = {
+        data: outcome.data ?? null,
+        error: outcome.error ?? null,
+      };
+    },
     forceEmptyUpdate() {
       forceEmptyUpdate = true;
     },

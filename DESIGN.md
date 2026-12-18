@@ -337,7 +337,7 @@ The primary workspace object. Each card is a white rounded card (`rounded-[1.75r
 - **Shared recipe:** white card, rounded ~`1.6rem`, hairline border, resting shadow, a coloured icon tile (`size-12` on student cards, `size-11` on admin), a 29–30px extrabold value with tight tracking, a 14px semibold muted label and (on student cards) a 12px note explaining the metric.
 - **Student density:** 3-up row from `sm`, horizontal icon-tile + value/label pair; labels "Scheduled", "Completed", "Total bookings"; tiles soft sky (`CalendarClock`), lime (`CircleCheck`), sand (`ListChecks`).
 - **Admin density:** 2-up from base, 4-up from `lg`; vertical tile above value/label; labels "All consultations", "Scheduled", "Completed", "Cancelled"; icons `Users`, `CalendarClock`, `CircleCheck`, `Ban` with sky-soft, sky-soft, lime, and sand/brown-red tiles.
-- Values count only the rows relevant to the page: student cards count the signed-in student's visible consultations; admin cards count the whole register. Both derive counts through `countByStatus` and show zero values without hiding the cards.
+- Values count only the rows relevant to the caller: student cards count the signed-in student's own consultations via `student_consultation_status_counts()` (own rows only, even for admins); admin cards count every consultation visible in the register via the RLS-scoped `consultation_status_counts()`. Both are independent of the 20-row page size and show zero values without hiding the cards.
 
 ### 4.8 App shell and navigation (`components/app/app-nav.tsx`, `app/(app)/layout.tsx`)
 
@@ -406,7 +406,7 @@ Inside the workspace shell, a single content column (`space-y-8`):
 2. **Metric row:** three student metric cards (Section 4.7), 1 column below `sm`, 3 columns from `sm`.
 3. **Consultation list section:** section header with H2 "All consultations" + 14px muted line "Scheduled bookings come first, soonest at the top." and a right-aligned sand count pill ("N bookings") when there are rows.
    - **Empty:** empty-state card described in Section 4.10. Do not show a count pill when empty.
-   - **Populated:** stacked consultation cards (`space-y-4`), ordered by `sortStudentConsultations`: scheduled first soonest-first, then completed/cancelled most-recent-first.
+   - **Populated:** stacked consultation cards (`space-y-4`), ordered in SQL by `list_student_consultations()`: scheduled first soonest-first, then completed/cancelled most-recent-first. 20 rows per page with a compact `PaginationNav` footer ("Showing X–Y of Z bookings", Previous/Next pill links, "Page N of M"); an out-of-range `?page=` shows a friendly panel linking back to the last page. Admin register pages 20 rows the same way except ordering is `scheduled_at` then `id` ascending.
 
 ### 5.4 Booking page (`/consultations/new`)
 
