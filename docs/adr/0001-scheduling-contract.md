@@ -7,4 +7,4 @@ Status: Accepted (2026-12-19). The enforced rules live in the scheduling migrati
 - Keep one policy row in `scheduling_settings` as the single source for timezone, opening hours, notice, horizon, duration bounds, and slot step, enforced both in the API for field errors and in a database trigger for defense in depth, including per-student overlap exclusion.
 - Make booking creation retry-safe with per-user idempotency keys stored server-side; browsers reuse a key across retries of the same logical attempt.
 - Display times only in an explicit zone (the booking's zone), with deterministic locale output on server and client; never rely on the viewer's device timezone or a UTC fallback render.
-- If tutor-specific availability or slot inventory is needed later, add explicit tables and keep this scheduling policy as the outer constraint.
+- ADR 0003 extends this model with tutor-specific availability, assignment, leave and cover while keeping `scheduling_settings` as the outer organisation constraint.

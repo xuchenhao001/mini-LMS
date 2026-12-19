@@ -7,7 +7,7 @@ import { AlertCircle, ArrowRight, CalendarPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { BriefAssistant } from "@/components/consultations/brief-assistant";
-import { DateTimePicker, validatePickerValue } from "@/components/consultations/date-time-picker";
+import { DateTimePicker } from "@/components/consultations/date-time-picker";
 import { Button } from "@/components/ui/button";
 import { FormField, fieldControlClass, fieldTextareaClass } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
@@ -20,18 +20,21 @@ import {
   MAX_NAME_LENGTH,
   MAX_REASON_LENGTH,
 } from "@/lib/consultations/validation";
+import { validateTutorSlot } from "@/lib/scheduling/availability";
 import type { SchedulingPolicy } from "@/lib/scheduling/policy";
 import {
   formatTimeLabel,
   formatWeekdayList,
 } from "@/lib/scheduling/slots";
+import type { BookingTutor } from "@/lib/operations/types";
 
-type FieldKey = "firstName" | "lastName" | "reason" | "scheduledAt";
+type FieldKey = "firstName" | "lastName" | "tutorId" | "reason" | "scheduledAt";
 type FieldErrors = Partial<Record<FieldKey, string>>;
 
 const FIELD_ORDER: FieldKey[] = [
   "firstName",
   "lastName",
+  "tutorId",
   "reason",
   "scheduledAt",
 ];
@@ -47,10 +50,12 @@ export function BookingForm({
   defaultFirstName = "",
   defaultLastName = "",
   policy,
+  tutors,
 }: {
   defaultFirstName?: string;
   defaultLastName?: string;
   policy: SchedulingPolicy;
+  tutors: BookingTutor[];
 }) {
   const router = useRouter();
   const [values, setValues] = useState({
@@ -59,6 +64,7 @@ export function BookingForm({
     reason: "",
     scheduledLocalStart: "",
   });
+  const [tutorId, setTutorId] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,8 +72,10 @@ export function BookingForm({
 
   const firstNameRef = useRef<HTMLInputElement>(null);
   const lastNameRef = useRef<HTMLInputElement>(null);
+  const tutorRef = useRef<HTMLSelectElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const scheduledAtRef = useRef<HTMLButtonElement>(null);
+  const selectedTutor = tutors.find((tutor) => tutor.id === tutorId);
 
   function focusFirstError(nextErrors: FieldErrors) {
     const first = FIELD_ORDER.find((field) => nextErrors[field]);
@@ -76,10 +84,22 @@ export function BookingForm({
     const refs = {
       firstName: firstNameRef,
       lastName: lastNameRef,
+      tutorId: tutorRef,
       reason: reasonRef,
       scheduledAt: scheduledAtRef,
     };
     refs[first].current?.focus();
+  }
+
+  function updateTutor(value: string) {
+    setTutorId(value);
+    setValues((previous) => ({ ...previous, scheduledLocalStart: "" }));
+    setErrors((previous) => ({
+      ...previous,
+      tutorId: undefined,
+      scheduledAt: undefined,
+    }));
+    if (formError) setFormError(null);
   }
 
   function updateField(
@@ -112,13 +132,14 @@ export function BookingForm({
 
     if (!firstName) nextErrors.firstName = "Enter a first name.";
     if (!lastName) nextErrors.lastName = "Enter a last name.";
+    if (!tutorId || !selectedTutor) nextErrors.tutorId = "Choose a tutor.";
     if (!reason) nextErrors.reason = "Enter a reason for the consultation.";
 
     const localStart = values.scheduledLocalStart;
     if (!localStart) {
       nextErrors.scheduledAt = "Choose a date and time.";
-    } else {
-      const scheduleError = validatePickerValue(localStart, policy);
+    } else if (selectedTutor) {
+      const scheduleError = validateTutorSlot(localStart, policy, selectedTutor);
       if (scheduleError) nextErrors.scheduledAt = scheduleError;
     }
 
@@ -141,6 +162,7 @@ export function BookingForm({
         firstName,
         lastName,
         reason,
+        tutorId,
         localStart,
         timeZone: policy.timeZone,
       },
@@ -157,6 +179,7 @@ export function BookingForm({
       const serverFieldErrors: FieldErrors = {
         firstName: result.fieldErrors?.firstName?.[0],
         lastName: result.fieldErrors?.lastName?.[0],
+        tutorId: result.fieldErrors?.tutorId?.[0],
         reason: result.fieldErrors?.reason?.[0],
         scheduledAt: scheduleFieldError(result),
       };
@@ -236,6 +259,34 @@ export function BookingForm({
         </FormField>
       </div>
 
+      <FormField
+        id="booking-tutor"
+        label="Tutor"
+        error={errors.tutorId}
+        hint="Choose who you would like to see. Available dates and times update to match their schedule."
+      >
+        {(fieldProps) => (
+          <select
+            {...fieldProps}
+            ref={tutorRef}
+            name="tutorId"
+            value={tutorId}
+            onChange={(event) => updateTutor(event.target.value)}
+            disabled={isSubmitting || tutors.length === 0}
+            className={`${fieldControlClass} appearance-auto`}
+          >
+            <option value="">
+              {tutors.length === 0 ? "No tutors available" : "Choose a tutor"}
+            </option>
+            {tutors.map((tutor) => (
+              <option key={tutor.id} value={tutor.id}>
+                {tutor.display_name}
+              </option>
+            ))}
+          </select>
+        )}
+      </FormField>
+
       <div className="space-y-3">
         <FormField
           id="booking-reason"
@@ -268,9 +319,15 @@ export function BookingForm({
         label="Date and time"
         error={errors.scheduledAt}
         hint={
-          <>
-            Times are in {policy.timeZone} ({formatWeekdayList(policy.openWeekdays)}, {formatTimeLabel(policy.openTime)}–{formatTimeLabel(policy.closeTime)}). Choose an available {policy.defaultDurationMinutes}-minute time at least {policy.minNoticeMinutes} minutes ahead, up to {policy.maxHorizonDays} days in advance.
-          </>
+          selectedTutor ? (
+            <>
+              Times are in {policy.timeZone} ({formatWeekdayList(policy.openWeekdays)}, {formatTimeLabel(policy.openTime)}–{formatTimeLabel(policy.closeTime)}). Showing {selectedTutor.display_name}&apos;s available {policy.defaultDurationMinutes}-minute times at least {policy.minNoticeMinutes} minutes ahead, up to {policy.maxHorizonDays} days in advance.
+            </>
+          ) : (
+            <>
+              Times are in {policy.timeZone}. Choose a tutor first to see their available times.
+            </>
+          )
         }
       >
         {(fieldProps) => (
@@ -280,7 +337,9 @@ export function BookingForm({
             value={values.scheduledLocalStart}
             onChange={updateScheduledLocalStart}
             policy={policy}
-            disabled={isSubmitting}
+            availability={selectedTutor}
+            disabled={!selectedTutor || isSubmitting}
+            placeholder={selectedTutor ? "Choose a date and time" : "Choose a tutor first"}
             className="bg-brand-cream/40"
           />
         )}
@@ -290,7 +349,7 @@ export function BookingForm({
         <Button
           type="submit"
           size="lg"
-          disabled={isSubmitting}
+          disabled={isSubmitting || tutors.length === 0}
           className="h-12 w-full px-6 text-base sm:w-auto"
         >
           {isSubmitting ? (

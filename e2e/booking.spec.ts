@@ -89,6 +89,7 @@ test.describe("booking and reschedule date-time picker", () => {
 
     // The native datetime-local input has been replaced by the composed picker.
     await expect(page.locator('input[type="datetime-local"]')).toHaveCount(0);
+    await page.getByLabel("Tutor", { exact: true }).selectOption({ label: "Priya Nair" });
     await expect(page.getByRole("button", { name: /date and time/i })).toBeVisible();
     await expect(page.getByText(/Times are in Australia\/Melbourne/)).toBeVisible();
 
@@ -162,6 +163,7 @@ test.describe("booking and reschedule date-time picker", () => {
     });
     await signIn(page, "mia.chen@example.com");
     await page.goto("/consultations/new");
+    await page.getByLabel("Tutor", { exact: true }).selectOption({ label: "Priya Nair" });
 
     await expect(page.getByText(/Times are in Australia\/Melbourne/)).toBeVisible();
     await openPicker(page, /date and time.*choose a date and time/i);

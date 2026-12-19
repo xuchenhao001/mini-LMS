@@ -4,11 +4,11 @@ import {
   ArrowRight,
   CalendarCheck2,
   CalendarClock,
-  CalendarPlus,
   Check,
   ListChecks,
   LockKeyhole,
   ShieldCheck,
+  Sparkles,
   SquareCheckBig,
 } from "lucide-react";
 
@@ -19,14 +19,14 @@ import { getSessionUser } from "@/lib/auth/session";
 import { CONTOUR_EDUCATION_URL } from "@/lib/site";
 
 const HERO_POINTS = [
-  "Four booking fields",
-  "One student dashboard",
-  "Local time on every booking",
+  "Brief check with official sources",
+  "Policy-aware date & time picker",
+  "One dashboard for every booking",
 ];
 
 const NAV_LINKS = [
+  { href: "#demo", label: "Demo" },
   { href: "#how-it-works", label: "How it works" },
-  { href: "#manage-bookings", label: "Manage bookings" },
 ];
 
 const NAV_LINK_CLASS =
@@ -34,15 +34,35 @@ const NAV_LINK_CLASS =
 
 const FEATURE_CARDS = [
   {
-    id: "book-a-consultation",
-    tag: "01",
-    icon: CalendarPlus,
+    id: "brief-check",
+    tag: "Before you book",
+    icon: Sparkles,
     iconTile: "bg-brand-sky-soft text-brand-blue-ink",
-    title: "Book a consultation",
-    body: "Enter a first name, last name, the reason and a date and time. The booking form creates the consultation straight away.",
+    title: "Check your brief",
+    body: "Draft your reason, then get a checklist and matched official sources. When AI is available it also adds suggestions and editable wording you can apply in one click. It is optional and never blocks your booking.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
-        {["First name", "Last name", "Reason", "Date & time"].map((field) => (
+        {["Official sources", "Suggested wording", "Optional"].map((field) => (
+          <span
+            key={field}
+            className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line"
+          >
+            {field}
+          </span>
+        ))}
+      </div>
+    ),
+  },
+  {
+    id: "booking-picker",
+    tag: "Scheduling",
+    icon: CalendarClock,
+    iconTile: "bg-brand-sky-soft text-brand-blue-ink",
+    title: "Pick a time that fits",
+    body: "The calendar and time-slot picker only offers valid starts: Australia/Melbourne hours, 60-minute sessions, 60 minutes' notice, up to 180 days ahead and no double-booking on your dashboard.",
+    footer: (
+      <div className="flex flex-wrap gap-1.5">
+        {["Mon–Sat · 8am–8pm", "AEST / AEDT", "No overlaps"].map((field) => (
           <span
             key={field}
             className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line"
@@ -55,11 +75,11 @@ const FEATURE_CARDS = [
   },
   {
     id: "manage-bookings",
-    tag: "02",
+    tag: "Dashboard",
     icon: ListChecks,
     iconTile: "bg-brand-lime text-brand-navy",
-    title: "Manage your schedule",
-    body: "Every booking lands on your dashboard. Mark it complete or incomplete, move it to a new time or cancel it while it is active.",
+    title: "Manage every booking",
+    body: "Every booking lands on your dashboard. Mark it complete or incomplete, reschedule it with the same picker, add it to your calendar or cancel it while it is active.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
         <span className="rounded-full bg-brand-sky-soft px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-blue/15">
@@ -72,29 +92,29 @@ const FEATURE_CARDS = [
           Cancelled
         </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
-          Incomplete
+          Add to calendar (.ics)
         </span>
       </div>
     ),
   },
   {
     id: "admin-register",
-    tag: "For admins",
+    tag: "For operations",
     icon: ShieldCheck,
     iconTile: "bg-brand-sand text-brand-navy",
-    title: "Review every booking",
-    body: "Admins see one register of all consultations across the system. It is read-only, with roles enforced by the database rather than hidden buttons.",
+    title: "Coordinate tutors and cover",
+    body: "Tutors see only their assigned sessions and manage availability, leave and outcomes. Coordinators run the team schedule, leave review and cover queue. Admins manage people, roles and settings with an append-only audit log.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-line">
           <LockKeyhole className="size-3" aria-hidden="true" />
-          Admin role
+          Role-scoped access
         </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
-          All students
+          Audit logged
         </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
-          No edits
+          Database enforced
         </span>
       </div>
     ),
@@ -425,12 +445,13 @@ export default async function HomePage() {
                   className="mt-4 text-[2rem] leading-[1.04] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]"
                 >
                   Built for students.{" "}
-                  <span className="highlight-block">Read-only</span> for admins.
+                  <span className="highlight-block">Scoped by role</span> for staff.
                 </h2>
               </div>
               <p className="max-w-sm text-[0.95rem] leading-relaxed text-brand-muted lg:pb-1.5">
-                Students book and manage their own consultations. The Contour
-                team sees every booking without editing it.
+                Students book and manage their own consultations. Tutors see
+                only their assigned sessions, while coordinators and admins run
+                operations through audited workflows.
               </p>
             </div>
 
@@ -529,8 +550,9 @@ export default async function HomePage() {
                   </Button>
                 </div>
                 <p className="mt-4 max-w-md text-xs leading-relaxed font-medium text-brand-cream/85">
-                  Admin accounts are assigned by the Contour team. Admins sign
-                  in to review all consultations read-only.
+                  Staff accounts are assigned by the Contour team. Tutors,
+                  coordinators and admins each get a workspace scoped to their
+                  role permissions.
                 </p>
               </div>
             </div>

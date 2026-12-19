@@ -5,10 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { REPO_ROOT } from "./helpers/source-policy";
 
-const workflow = fs.readFileSync(
-  path.join(REPO_ROOT, ".github/workflows/ci.yml"),
-  "utf8",
-);
+const workflow = fs
+  .readFileSync(path.join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8")
+  .replace(/\r\n/g, "\n");
 const vercelConfig = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "vercel.json"), "utf8"),
 ) as {
@@ -17,10 +16,9 @@ const vercelConfig = JSON.parse(
 const packageJson = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"),
 ) as { scripts: Record<string, string> };
-const releaseDocs = fs.readFileSync(
-  path.join(REPO_ROOT, "docs/cicd.md"),
-  "utf8",
-);
+const releaseDocs = fs
+  .readFileSync(path.join(REPO_ROOT, "docs/cicd.md"), "utf8")
+  .replace(/\r\n/g, "\n");
 const REQUIRED_CHECKS = [
   "Lint, typecheck, unit tests and build",
   "Database rules, integration and browser E2E",

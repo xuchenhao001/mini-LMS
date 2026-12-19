@@ -16,6 +16,8 @@ function makeContext(): AuthContext {
     supabase: {} as AuthContext["supabase"],
     user,
     profile: { ...makeProfile("student"), email: user.email },
+    roles: ["student"],
+    permissions: [],
   };
 }
 

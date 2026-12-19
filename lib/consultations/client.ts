@@ -9,7 +9,7 @@ import type {
   UpdateConsultationInput,
 } from "@/lib/consultations/validation";
 
-type ApiResult<T> =
+export type ApiResult<T> =
   | { ok: true; data: T }
   | {
       ok: false;
@@ -72,7 +72,7 @@ async function parseApiResponse<T>(response: Response): Promise<ApiResult<T>> {
   };
 }
 
-async function request<T>(
+export async function apiRequest<T>(
   input: RequestInfo | URL,
   init: RequestInit,
 ): Promise<ApiResult<T>> {
@@ -92,7 +92,7 @@ export function createConsultationRequest(
   input: CreateConsultationInput,
   options: { idempotencyKey?: string } = {},
 ): Promise<ApiResult<Consultation>> {
-  return request<Consultation>("/api/consultations", {
+  return apiRequest<Consultation>("/api/consultations", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -104,12 +104,12 @@ export function createConsultationRequest(
   });
 }
 
-/** PATCH /api/consultations/:id — reschedule or change status. */
+/** PATCH /api/consultations/:id — reschedule or cancel a consultation. */
 export function updateConsultationRequest(
   id: string,
   input: UpdateConsultationInput,
 ): Promise<ApiResult<Consultation>> {
-  return request<Consultation>(`/api/consultations/${encodeURIComponent(id)}`, {
+  return apiRequest<Consultation>(`/api/consultations/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),

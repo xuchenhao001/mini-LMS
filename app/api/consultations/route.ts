@@ -26,11 +26,11 @@ const MAX_IDEMPOTENCY_KEY_LENGTH = 200;
 
 /**
  * GET /api/consultations?limit=&offset=
- * Lists the consultations visible to the caller under RLS: the caller's own
- * rows for a student, every row for an admin. Ordered by scheduled time and
- * paginated with offset/limit (default 50, max 100). The response includes
- * `pagination: { limit, offset, total, hasMore }` so clients never rely on a
- * silently truncated list.
+ * Lists the consultations visible to the caller under RLS: own rows for a
+ * student, assigned rows for a tutor, every row with consultation.read.all.
+ * Ordered by scheduled time and paginated with offset/limit (default 50, max
+ * 100). The response includes `pagination` so clients never rely on a silently
+ * truncated list.
  */
 export async function GET(request: Request) {
   const auth = await requireApiContext();
@@ -116,10 +116,12 @@ export async function GET(request: Request) {
  * Books a consultation for the authenticated user. The owner is derived from
  * the verified session; any client-supplied student id is never read.
  *
- * Body: firstName, lastName, reason, localStart ("YYYY-MM-DDTHH:mm") and
- * timeZone (IANA). The server resolves localStart in timeZone to a UTC instant,
- * applies the scheduling policy and persists the instant plus timezone and
- * duration. Send an optional `Idempotency-Key` header to make retries safe.
+ * Body: firstName, lastName, reason, tutorId, localStart
+ * ("YYYY-MM-DDTHH:mm") and timeZone (IANA). The server resolves localStart in
+ * timeZone to a UTC instant, applies the scheduling policy and persists the
+ * instant plus timezone, duration and assigned tutor. The database trigger and
+ * exclusion constraints re-check tutor availability/overlap. Send an optional
+ * `Idempotency-Key` header to make retries safe.
  */
 export async function POST(request: Request) {
   const auth = await requireApiContext();
@@ -148,7 +150,7 @@ export async function POST(request: Request) {
   if (!body.ok) {
     return jsonBodyError(
       body.reason,
-      "Send a JSON body with firstName, lastName, reason, localStart and timeZone.",
+      "Send a JSON body with firstName, lastName, reason, tutorId, localStart and timeZone.",
     );
   }
 
@@ -220,19 +222,27 @@ export async function POST(request: Request) {
       scheduled_at: scheduledAt,
       time_zone: parsed.data.timeZone,
       duration_minutes: durationMinutes,
+      assigned_tutor_id: parsed.data.tutorId,
     })
     .select("*")
     .single();
 
   if (error || !data) {
     console.error("POST /api/consultations failed:", error?.code, error?.message);
+    if (error?.code === "42501") {
+      return jsonError(
+        "forbidden",
+        "You do not have permission to book consultations.",
+        403,
+      );
+    }
     const violation = mapScheduleDatabaseError(error);
     if (violation) {
       return jsonError(violation.code, violation.message, violation.status, {
         scheduledAt: [violation.message],
       });
     }
-    if (error?.code === "23514") {
+    if (error?.code === "23514" || error?.code === "23503") {
       return jsonError(
         "validation_error",
         "Check the consultation details and try again.",

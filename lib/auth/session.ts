@@ -6,8 +6,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
+import {
+  defaultHomePath,
+  hasPermission,
+  type Permission,
+  type UserRole,
+} from "@/lib/auth/permissions";
 import type {
   AuthenticatedProfile,
+  AuthAccess,
   Profile,
   SessionUser,
 } from "@/lib/consultations/types";
@@ -16,6 +23,8 @@ export type AuthContext = {
   supabase: SupabaseClient<Database>;
   user: SessionUser;
   profile: AuthenticatedProfile;
+  roles: UserRole[];
+  permissions: string[];
 };
 
 /**
@@ -44,17 +53,30 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return getVerifiedUser(supabase);
 }
 
+function stringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+function parseAccess(value: unknown): AuthAccess {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { roles: [], permissions: [] };
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    roles: stringArray(record.roles) as UserRole[],
+    permissions: stringArray(record.permissions),
+  };
+}
+
 /**
- * Full server-side request context: verified user, RLS-scoped Supabase client
- * and the user's database profile (including role). Returns null when there is
- * no valid session. Throws when a session exists without a profile, because
- * that means the database trigger/migration is missing rather than a normal
- * signed-out state.
+ * Full server-side request context: verified user, RLS-scoped Supabase client,
+ * profile row and the caller's RBAC roles + permissions from the database.
  *
  * Memoised with React `cache()` so the layout and page guards (which render
- * concurrently) share one claims verification and one profile query per
- * request. Outside a React render context (e.g. unit tests) it simply calls
- * through.
+ * concurrently) share one claims verification and one access lookup per
+ * request. Never cached across requests, so role revocation applies on the
+ * next request.
  */
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const supabase = await createClient();
@@ -78,10 +100,23 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     );
   }
 
+  const { data: accessData, error: accessError } = await supabase.rpc(
+    "get_my_access",
+  );
+
+  if (accessError) {
+    console.error("Could not load access:", accessError.message);
+    throw new Error("Could not load your access.");
+  }
+
+  const access = parseAccess(accessData);
+
   return {
     supabase,
     user,
     profile: { ...profile, email: user.email },
+    roles: access.roles,
+    permissions: access.permissions,
   };
 });
 
@@ -92,9 +127,26 @@ export async function requireProfile(): Promise<AuthContext> {
   return context;
 }
 
-/** Page guard for admin screens: non-admins are sent back to their dashboard. */
-export async function requireAdmin(): Promise<AuthContext> {
+/**
+ * Capability guard for pages: callers without the permission are redirected to
+ * their first usable workspace. RLS/RPCs remain the final authority.
+ */
+export async function requirePermission(
+  permission: Permission,
+): Promise<AuthContext> {
   const context = await requireProfile();
-  if (context.profile.role !== "admin") redirect("/dashboard");
+  if (!hasPermission(context.permissions, permission)) {
+    redirect(defaultHomePath(context.permissions));
+  }
+  return context;
+}
+
+export async function requireAnyPermission(
+  permissions: readonly Permission[],
+): Promise<AuthContext> {
+  const context = await requireProfile();
+  if (!permissions.some((permission) => hasPermission(context.permissions, permission))) {
+    redirect(defaultHomePath(context.permissions));
+  }
   return context;
 }

@@ -6,7 +6,12 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { profile, user } = await requireProfile();
+  const { supabase, profile, user, roles, permissions } = await requireProfile();
+
+  const { count } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .is("read_at", null);
 
   return (
     <div className="min-h-svh bg-background lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
@@ -16,7 +21,12 @@ export default async function AppLayout({
       >
         Skip to main content
       </a>
-      <AppNav email={user.email} role={profile.role} />
+      <AppNav
+        email={user.email}
+        roles={roles}
+        permissions={permissions}
+        unreadCount={count ?? 0}
+      />
       <div className="flex min-w-0 flex-col">
         <main
           id="main-content"
@@ -27,7 +37,7 @@ export default async function AppLayout({
         <footer className="px-4 pb-6 text-xs font-medium text-brand-muted sm:px-6 lg:px-10">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border-t border-brand-line/70 pt-5">
             <span>Contour Learning Hub · Consultation management</span>
-            <span>Next.js + Supabase</span>
+            <span>{profile.display_name ? `${profile.display_name} · ` : ""}Next.js + Supabase</span>
           </div>
         </footer>
       </div>

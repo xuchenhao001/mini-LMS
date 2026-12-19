@@ -6,13 +6,15 @@ import {
   CalendarDays,
   CalendarPlus,
   CircleCheck,
+  CircleSlash,
   ListChecks,
 } from "lucide-react";
 
 import { ConsultationCard } from "@/components/consultations/consultation-card";
 import { PaginationNav } from "@/components/consultations/pagination-nav";
 import { Button } from "@/components/ui/button";
-import { requireProfile } from "@/lib/auth/session";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/session";
 import {
   DEFAULT_PAGE_SIZE,
   pageToOffset,
@@ -20,6 +22,7 @@ import {
   totalPages,
 } from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
+import { getBookableTutors } from "@/lib/operations/server";
 import { getSchedulingPolicy } from "@/lib/scheduling/server";
 
 export const metadata: Metadata = {
@@ -34,7 +37,7 @@ type DashboardPageProps = {
 export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps) {
-  const { supabase } = await requireProfile();
+  const { supabase } = await requirePermission(PERMISSIONS.consultationReadOwn);
   const params = await searchParams;
   const page = parsePageParam(params.page);
   const offset = pageToOffset(page);
@@ -45,14 +48,16 @@ export default async function DashboardPage({
   // (student_consultation_status_counts) rather than the page rows, so summary
   // figures stay accurate beyond the page size — and admins visiting their own
   // dashboard do not see system-wide totals next to their personal list.
-  const [listResult, countsResult, policy] = await Promise.all([
+  const [listResult, countsResult, policy, tutors] = await Promise.all([
     supabase.rpc("list_student_consultations", {
       p_limit: DEFAULT_PAGE_SIZE,
       p_offset: offset,
     }),
     supabase.rpc("student_consultation_status_counts").single(),
     getSchedulingPolicy(supabase, "dashboard"),
+    getBookableTutors(supabase),
   ]);
+  const tutorById = new Map(tutors.map((tutor) => [tutor.id, tutor]));
 
   if (listResult.error || countsResult.error) {
     console.error(
@@ -82,14 +87,21 @@ export default async function DashboardPage({
       value: counts.completed,
       icon: CircleCheck,
       tile: "bg-brand-lime text-brand-navy",
-      note: "Marked as done from your dashboard.",
+      note: "Marked as done by your tutor.",
+    },
+    {
+      label: "No show",
+      value: counts.no_show,
+      icon: CircleSlash,
+      tile: "bg-brand-sand text-status-cancelled",
+      note: "Recorded by your tutor if the session did not go ahead.",
     },
     {
       label: "Total bookings",
       value: total,
       icon: ListChecks,
       tile: "bg-brand-sand text-brand-navy",
-      note: "Includes cancelled consultations kept for history.",
+      note: "Includes cancelled and closed consultations kept for history.",
     },
   ];
 
@@ -118,7 +130,7 @@ export default async function DashboardPage({
         </Button>
       </header>
 
-      <section aria-label="Consultation summary" className="grid gap-3.5 sm:grid-cols-3">
+      <section aria-label="Consultation summary" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {summary.map((item) => {
           const Icon = item.icon;
           return (
@@ -178,9 +190,9 @@ export default async function DashboardPage({
               No consultations booked yet
             </h3>
             <p className="mx-auto mt-2 max-w-lg text-[0.95rem] leading-relaxed text-brand-muted text-pretty">
-              Book your first consultation with the four-field form. It will
-              appear here so you can mark it complete, reschedule it or cancel
-              it.
+              Choose a tutor and an available time from their schedule. Your
+              booking appears here so you can reschedule or cancel it, and your
+              tutor records the outcome after the session.
             </p>
             <Button asChild size="lg" className="mt-6 h-12 px-6 text-base">
               <Link href="/consultations/new">
@@ -212,6 +224,11 @@ export default async function DashboardPage({
                   key={consultation.id}
                   consultation={consultation}
                   policy={policy}
+                  tutor={
+                    consultation.assigned_tutor_id
+                      ? tutorById.get(consultation.assigned_tutor_id)
+                      : undefined
+                  }
                 />
               ))}
             </div>

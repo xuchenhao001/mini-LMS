@@ -183,16 +183,35 @@ export function mapScheduleDatabaseError(error: {
   const code = error.code ?? "";
   const message = error.message ?? "";
 
-  if (code === "23P01" || /already have a consultation/i.test(message)) {
+  if (/consultations_no_tutor_overlap|already booked at that time/i.test(message)) {
+    return {
+      code: "conflict",
+      status: 409,
+      message: "That tutor is already booked at that time.",
+      constraint: "consultations_no_tutor_overlap",
+    };
+  }
+  if (
+    code === "23P01" ||
+    /consultations_no_student_overlap|already have a consultation/i.test(message)
+  ) {
     return {
       code: "conflict",
       status: 409,
       message: OVERLAP_MESSAGE,
-      constraint: "consultations_no_overlap",
+      constraint: "consultations_no_student_overlap",
     };
   }
   if (code !== "23514") return null;
 
+  if (/tutor/i.test(message)) {
+    return {
+      code: "validation_error",
+      status: 422,
+      message,
+      constraint: "consultations_tutor_policy",
+    };
+  }
   if (/future/i.test(message)) {
     return {
       code: "validation_error",

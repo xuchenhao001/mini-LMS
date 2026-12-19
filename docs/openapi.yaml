@@ -1,21 +1,19 @@
 openapi: 3.1.0
 info:
   title: Contour Learning Hub — API
-  version: 2.1.0
+  version: 3.0.0
   description: |
-    Authenticated consultation booking and management API plus the optional
-    pre-booking brief assistant. All requests use the Supabase SSR session
-    cookies; ownership and admin read-only access are enforced by Postgres RLS
-    and column grants, not only by the handlers.
+    Authenticated consultation booking, tutor operations and administration
+    API plus the optional pre-booking brief assistant. All requests use the
+    Supabase SSR session cookies; permission and relationship scoping are
+    enforced by Postgres RLS, audited security-definer RPCs and constraints,
+    not only by the handlers.
 
-    v2.0.0 is a breaking change from v1: create/reschedule now send a
-    wall-clock `localStart` plus an IANA `timeZone` instead of a pre-resolved
-    ISO `scheduledAt`, and responses include `time_zone` and
-    `duration_minutes`.
-
-    v2.1.0 adds `POST /assistant/brief` (NDJSON brief review with curated
-    official citations, optional OpenRouter-generated suggestions and a
-    deterministic fallback) and `POST /assistant/feedback` (thumbs up/down).
+    v3.0.0 adds composable RBAC roles (`student`, `tutor`, `coordinator`,
+    `admin`), tutor assignment, weekly availability, leave and cover
+    workflows, team/tutor schedules, notifications, an audit log and the
+    `no_show` consultation outcome. Student reschedule/cancel writes and all
+    staff mutations are delegated to audited database RPCs.
 servers:
   - url: /api
 components:
@@ -37,16 +35,18 @@ components:
   schemas:
     ConsultationStatus:
       type: string
-      enum: [scheduled, completed, cancelled]
+      enum: [scheduled, completed, cancelled, no_show]
     Consultation:
       type: object
       required:
         - id
         - student_id
+        - assigned_tutor_id
         - first_name
         - last_name
         - reason
         - scheduled_at
+        - ends_at
         - time_zone
         - duration_minutes
         - status
@@ -59,6 +59,16 @@ components:
         student_id:
           type: string
           format: uuid
+        assigned_tutor_id:
+          type: [string, "null"]
+          format: uuid
+        assigned_at:
+          type: [string, "null"]
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+          description: Database-computed end instant derived from duration.
         first_name:
           type: string
           minLength: 1
@@ -102,7 +112,7 @@ components:
     CreateConsultationInput:
       type: object
       additionalProperties: false
-      required: [firstName, lastName, reason, localStart, timeZone]
+      required: [firstName, lastName, reason, tutorId, localStart, timeZone]
       properties:
         firstName:
           type: string
@@ -116,6 +126,10 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
+        tutorId:
+          type: string
+          format: uuid
+          description: Active tutor whose availability is checked for the slot.
         localStart:
           $ref: "#/components/schemas/LocalStart"
         timeZone:
@@ -135,7 +149,8 @@ components:
           required: [status]
           properties:
             status:
-              $ref: "#/components/schemas/ConsultationStatus"
+              type: string
+              enum: [cancelled]
     Pagination:
       type: object
       required: [limit, offset, total, hasMore]
@@ -346,8 +361,10 @@ paths:
     get:
       summary: List visible consultations
       description: |
-        RLS-scoped: students see their own rows, admins see every row. Ordered
-        by `scheduled_at` ascending then `id` ascending. Supports offset paging.
+        RLS-scoped: students see their own rows, tutors see assigned rows,
+        coordinators have no direct read access and admins with
+        `consultation.read.all` see every row. Ordered by `scheduled_at`
+        ascending then `id` ascending. Supports offset paging.
       parameters:
         - name: limit
           in: query
@@ -395,8 +412,10 @@ paths:
       summary: Book a consultation
       description: |
         Resolves `localStart` in `timeZone` to UTC, applies the organisation
-        scheduling policy (opening hours, minimum notice, horizon, duration,
-        overlap) and creates a scheduled row owned by the session user.
+        scheduling policy (opening hours, minimum notice, horizon, duration)
+        and creates a scheduled row owned by the session user and assigned to
+        the selected tutor. The database re-checks tutor activation,
+        availability, approved leave and overlap with exclusion constraints.
         Send an `Idempotency-Key` header to make retries safe; replaying the
         same key returns the original booking with HTTP 200.
       parameters:
@@ -482,12 +501,15 @@ paths:
                 $ref: "#/components/schemas/ApiError"
   /consultations/{id}:
     patch:
-      summary: Reschedule or change consultation status
+      summary: Reschedule or cancel a consultation
       description: |
-        Send either `{ localStart, timeZone }` to reschedule (reopens as
-        scheduled) or `{ status }` to complete/incomplete/cancel. Only the
-        owning student can update; admins are read-only. Cancelled rows are
-        terminal (409).
+        Student self-service RPC endpoint. Send `{ localStart, timeZone }` to
+        reschedule an active scheduled consultation (the database re-checks
+        organisation policy and the assigned tutor's availability/leave and
+        overlap), or `{ status: "cancelled" }` to cancel it. Other statuses are
+        rejected with 422; completed and no-show outcomes are recorded by the
+        assigned tutor or an admin through tutor/admin workflows. Cancelled
+        rows are terminal (409).
       parameters:
         - name: id
           in: path
@@ -521,7 +543,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "403":
-          description: Admin targeting another student's row, or cross-origin.
+          description: Missing permission, targeting another student's row, or cross-origin.
           content:
             application/json:
               schema:
@@ -553,6 +575,203 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /consultations/{id}/assignment:
+    post:
+      summary: Assign or reassign a scheduled consultation to a tutor
+      description: |
+        Requires `assignment.manage`. The database locks the row and validates
+        the target tutor is active, available for the slot, not on approved
+        leave and not already booked. Closes any open cover request, writes an
+        audit event and notifies the old tutor, new tutor and student.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tutorId]
+              properties:
+                tutorId:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Updated consultation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsultationEnvelope"
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing assignment permission or cross-origin request.
+        "404":
+          description: Consultation not found.
+        "409":
+          description: Target tutor conflict or invalid transition.
+        "422":
+          description: Validation or availability error.
+        "429":
+          description: Rate limit exhausted.
+  /tutor/availability:
+    put:
+      summary: Replace the signed-in tutor's weekly availability windows
+      description: |
+        Requires `availability.manage.own` and an active tutor profile. Rejects
+        overlapping windows and changes that leave upcoming assigned
+        consultations uncovered.
+      responses:
+        "200":
+          description: Availability replaced.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing tutor availability permission.
+        "422":
+          description: Invalid or uncovered availability windows.
+        "429":
+          description: Rate limit exhausted.
+  /tutor/leave:
+    post:
+      summary: Request tutor time off
+      description: |
+        Requires `leave.request.own`. Creates a pending request and notifies
+        leave reviewers. Overlapping active leave is rejected.
+      responses:
+        "201":
+          description: Leave request created.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing leave permission.
+        "422":
+          description: Invalid range or kind.
+        "429":
+          description: Rate limit exhausted.
+  /tutor/leave/{id}:
+    delete:
+      summary: Cancel the signed-in tutor's own future leave request
+      responses:
+        "200":
+          description: Leave cancelled.
+        "401":
+          description: Not signed in.
+        "404":
+          description: Leave request not found.
+        "409":
+          description: Leave can no longer be cancelled.
+  /tutor/consultations/{id}:
+    patch:
+      summary: Tutor action on an assigned consultation
+      description: |
+        Requires the caller to be the assigned tutor. Actions: `outcome`
+        (`completed`, `no_show` or `cancelled` for a scheduled session),
+        `request_cover` (opens an idempotent cover request) or `add_note`
+        (private session note visible to its author and authorised note
+        readers). Every action is audited.
+      responses:
+        "200":
+          description: Action recorded.
+        "201":
+          description: Note created.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Caller is not permitted or not assigned.
+        "404":
+          description: Consultation not found.
+        "409":
+          description: Outcome already recorded or invalid transition.
+        "422":
+          description: Validation error.
+        "429":
+          description: Rate limit exhausted.
+  /admin/leave:
+    post:
+      summary: Record approved leave directly for a tutor
+      description: |
+        Requires `leave.review`. Intended for same-day sick leave or when a
+        tutor cannot submit a request. Immediately opens cover requests for
+        affected future scheduled consultations.
+      responses:
+        "201":
+          description: Leave recorded.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing leave review permission.
+        "422":
+          description: Validation error.
+        "429":
+          description: Rate limit exhausted.
+  /admin/leave/{id}:
+    patch:
+      summary: Approve or decline a pending tutor leave request
+      responses:
+        "200":
+          description: Leave reviewed.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing leave review permission.
+        "404":
+          description: Leave request not found.
+        "409":
+          description: Leave request already reviewed.
+        "422":
+          description: Validation error.
+        "429":
+          description: Rate limit exhausted.
+  /admin/people:
+    patch:
+      summary: Manage roles, tutor activation and display names
+      description: |
+        Requires `role.manage`. Supports granting/revoking existing role
+        bundles, activating/deactivating a tutor and updating a display name.
+        Granting/revoking tutor roles maintains tutor profile activation; the
+        last admin cannot be revoked. Every change is audited.
+      responses:
+        "200":
+          description: Person updated.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing role management permission.
+        "404":
+          description: Person or role not found.
+        "422":
+          description: Validation error.
+        "429":
+          description: Rate limit exhausted.
+  /admin/settings:
+    patch:
+      summary: Update the organisation scheduling policy
+      description: Requires `settings.manage`. Validated by database constraints and audited.
+      responses:
+        "200":
+          description: Scheduling settings updated.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing settings permission.
+        "422":
+          description: Validation error.
+        "429":
+          description: Rate limit exhausted.
+  /notifications/read:
+    post:
+      summary: Mark all of the signed-in user's notifications as read
+      responses:
+        "200":
+          description: Unread count cleared.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Cross-origin request.
   /consultations/{id}/ics:
     get:
       summary: Download a consultation as an iCalendar file

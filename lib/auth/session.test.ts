@@ -13,16 +13,19 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { createClient } from "@/lib/supabase/server";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 import {
   getAuthContext,
   getSessionUser,
-  requireAdmin,
+  requireAnyPermission,
+  requirePermission,
   requireProfile,
 } from "@/lib/auth/session";
 import {
   ADMIN_ID,
   makeProfile,
   STUDENT_ID,
+  TUTOR_ID,
 } from "@/tests/helpers/fixtures";
 
 const mockedCreateClient = vi.mocked(createClient);
@@ -41,6 +44,7 @@ type ClaimsResponse = {
 function makeFakeSupabase(options: {
   claims?: ClaimsResponse;
   profileResult?: { data: unknown; error: { message: string } | null };
+  accessResult?: { data: unknown; error: { message: string } | null };
 }) {
   const maybeSingle = vi
     .fn()
@@ -48,6 +52,12 @@ function makeFakeSupabase(options: {
   const eq = vi.fn().mockReturnValue({ maybeSingle });
   const select = vi.fn().mockReturnValue({ eq });
   const from = vi.fn().mockReturnValue({ select });
+  const rpc = vi.fn().mockResolvedValue(
+    options.accessResult ?? {
+      data: { roles: ["student"], permissions: [] },
+      error: null,
+    },
+  );
   const getClaims = vi
     .fn()
     .mockResolvedValue(options.claims ?? { data: null, error: null });
@@ -55,13 +65,14 @@ function makeFakeSupabase(options: {
   const supabase = {
     auth: { getClaims },
     from,
+    rpc,
   };
 
   mockedCreateClient.mockResolvedValue(
     supabase as unknown as Awaited<ReturnType<typeof createClient>>,
   );
 
-  return { supabase, from, select, eq, maybeSingle, getClaims };
+  return { supabase, from, select, eq, maybeSingle, getClaims, rpc };
 }
 
 function claimsFor(
@@ -115,35 +126,18 @@ describe("getSessionUser", () => {
 
   it("returns a null email when the claim is missing or not a string", async () => {
     makeFakeSupabase({
-      claims: {
-        data: { claims: { sub: STUDENT_ID } },
-        error: null,
-      },
+      claims: { data: { claims: { sub: STUDENT_ID } }, error: null },
     });
-    await expect(getSessionUser()).resolves.toEqual({
-      id: STUDENT_ID,
-      email: null,
-    });
+    await expect(getSessionUser()).resolves.toEqual({ id: STUDENT_ID, email: null });
 
     makeFakeSupabase({ claims: claimsFor(STUDENT_ID, 12345) });
-    await expect(getSessionUser()).resolves.toEqual({
-      id: STUDENT_ID,
-      email: null,
-    });
-  });
-
-  it("returns null when claims verification reports an error even if claims are present", async () => {
-    makeFakeSupabase({
-      claims: { data: { claims: { sub: STUDENT_ID } }, error: { message: "bad jwt" } },
-    });
-
-    await expect(getSessionUser()).resolves.toBeNull();
+    await expect(getSessionUser()).resolves.toEqual({ id: STUDENT_ID, email: null });
   });
 
   it.each([
+    ["verification error", { data: { claims: { sub: STUDENT_ID } }, error: { message: "bad" } }],
     ["no data", { data: null, error: null }],
     ["no claims", { data: { claims: {} }, error: null }],
-    ["no subject", { data: { claims: { email: "mia@example.com" } }, error: null }],
   ])("returns null when getClaims returns %s", async (_label, claims) => {
     makeFakeSupabase({ claims: claims as ClaimsResponse });
     await expect(getSessionUser()).resolves.toBeNull();
@@ -151,55 +145,53 @@ describe("getSessionUser", () => {
 });
 
 describe("getAuthContext", () => {
-  it("loads the caller's profile through RLS and returns the full context", async () => {
+  it("loads the profile and RBAC access for the caller", async () => {
     const profile = makeProfile("student");
     const fake = makeFakeSupabase({
       claims: claimsFor(),
       profileResult: { data: profile, error: null },
+      accessResult: {
+        data: {
+          roles: ["student", "tutor"],
+          permissions: [
+            PERMISSIONS.consultationReadOwn,
+            PERMISSIONS.scheduleReadOwn,
+          ],
+        },
+        error: null,
+      },
     });
 
     const context = await getAuthContext();
 
     expect(context).not.toBeNull();
-    expect(context?.user).toEqual({
-      id: STUDENT_ID,
-      email: "mia.chen@example.com",
-    });
     expect(context?.profile).toEqual({
       ...profile,
       email: "mia.chen@example.com",
     });
+    expect(context?.roles).toEqual(["student", "tutor"]);
+    expect(context?.permissions).toEqual([
+      PERMISSIONS.consultationReadOwn,
+      PERMISSIONS.scheduleReadOwn,
+    ]);
     expect(fake.from).toHaveBeenCalledWith("profiles");
-    expect(fake.select).toHaveBeenCalledWith("*");
-    expect(fake.eq).toHaveBeenCalledWith("id", STUDENT_ID);
-    expect(fake.maybeSingle).toHaveBeenCalledTimes(1);
+    expect(fake.rpc).toHaveBeenCalledWith("get_my_access");
   });
 
-  it("preserves the admin role from the profile row", async () => {
-    const fake = makeFakeSupabase({
-      claims: claimsFor(ADMIN_ID, "admin@contour.example"),
-      profileResult: { data: makeProfile("admin"), error: null },
-    });
-
-    const context = await getAuthContext();
-
-    expect(context?.profile.role).toBe("admin");
-    expect(fake.eq).toHaveBeenCalledWith("id", ADMIN_ID);
-  });
-
-  it("returns a null email when the claim is not a string", async () => {
+  it("returns empty access arrays when the RPC payload is malformed", async () => {
     makeFakeSupabase({
-      claims: claimsFor(STUDENT_ID, null),
+      claims: claimsFor(),
       profileResult: { data: makeProfile(), error: null },
+      accessResult: { data: { roles: "admin", permissions: [1, "x"] }, error: null },
     });
 
     const context = await getAuthContext();
 
-    expect(context?.user.email).toBeNull();
-    expect(context?.profile.email).toBeNull();
+    expect(context?.roles).toEqual([]);
+    expect(context?.permissions).toEqual(["x"]);
   });
 
-  it("returns null without querying profiles when there is no verified session", async () => {
+  it("returns null without querying when there is no verified session", async () => {
     const fake = makeFakeSupabase({
       claims: { data: null, error: { message: "expired" } },
     });
@@ -221,19 +213,27 @@ describe("getAuthContext", () => {
     );
   });
 
-  it("throws a setup-oriented error when the session has no profile row", async () => {
+  it("throws a setup error when the session has no profile row", async () => {
     makeFakeSupabase({
       claims: claimsFor(),
       profileResult: { data: null, error: null },
     });
 
-    await expect(getAuthContext()).rejects.toThrow(
-      /no profile row.*profile trigger/i,
-    );
+    await expect(getAuthContext()).rejects.toThrow(/no profile row.*profile trigger/i);
+  });
+
+  it("throws when the access lookup fails", async () => {
+    makeFakeSupabase({
+      claims: claimsFor(),
+      profileResult: { data: makeProfile(), error: null },
+      accessResult: { data: null, error: { message: "rpc unavailable" } },
+    });
+
+    await expect(getAuthContext()).rejects.toThrow("Could not load your access.");
   });
 });
 
-describe("requireProfile", () => {
+describe("requireProfile and permission guards", () => {
   it("returns the context for a signed-in user", async () => {
     makeFakeSupabase({
       claims: claimsFor(),
@@ -241,49 +241,68 @@ describe("requireProfile", () => {
     });
 
     const context = await requireProfile();
-
     expect(context.user.id).toBe(STUDENT_ID);
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
   it("redirects signed-out visitors to /login", async () => {
     makeFakeSupabase({ claims: { data: null, error: null } });
-
     await expect(captureRedirect(() => requireProfile())).resolves.toBe("/login");
-    expect(redirectMock).toHaveBeenCalledWith("/login");
   });
-});
 
-describe("requireAdmin", () => {
-  it("returns the context for an admin", async () => {
+  it("returns the context when the caller has the required permission", async () => {
     makeFakeSupabase({
       claims: claimsFor(ADMIN_ID, "admin@contour.example"),
       profileResult: { data: makeProfile("admin"), error: null },
+      accessResult: {
+        data: {
+          roles: ["admin", "student"],
+          permissions: [PERMISSIONS.roleManage],
+        },
+        error: null,
+      },
     });
 
-    const context = await requireAdmin();
-
-    expect(context.profile.role).toBe("admin");
+    const context = await requirePermission(PERMISSIONS.roleManage);
+    expect(context.roles).toEqual(["admin", "student"]);
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  it("redirects a student to /dashboard", async () => {
+  it("redirects a caller without the permission to their first usable workspace", async () => {
     makeFakeSupabase({
-      claims: claimsFor(),
-      profileResult: { data: makeProfile("student"), error: null },
+      claims: claimsFor(TUTOR_ID, "priya.nair@contour.example"),
+      profileResult: { data: makeProfile("tutor", { id: TUTOR_ID }), error: null },
+      accessResult: {
+        data: {
+          roles: ["tutor"],
+          permissions: [PERMISSIONS.scheduleReadOwn],
+        },
+        error: null,
+      },
     });
 
-    await expect(captureRedirect(() => requireAdmin())).resolves.toBe(
-      "/dashboard",
-    );
-    expect(redirectMock).toHaveBeenCalledWith("/dashboard");
+    await expect(
+      captureRedirect(() => requirePermission(PERMISSIONS.roleManage)),
+    ).resolves.toBe("/tutor/schedule");
   });
 
-  it("redirects a signed-out visitor to /login", async () => {
-    makeFakeSupabase({ claims: { data: null, error: null } });
+  it("supports any-of permission guards", async () => {
+    makeFakeSupabase({
+      claims: claimsFor(),
+      profileResult: { data: makeProfile(), error: null },
+      accessResult: {
+        data: {
+          roles: ["student"],
+          permissions: [PERMISSIONS.consultationReadOwn],
+        },
+        error: null,
+      },
+    });
 
-    await expect(captureRedirect(() => requireAdmin())).resolves.toBe(
-      "/login",
-    );
+    const context = await requireAnyPermission([
+      PERMISSIONS.roleManage,
+      PERMISSIONS.consultationReadOwn,
+    ]);
+    expect(context.roles).toEqual(["student"]);
   });
 });

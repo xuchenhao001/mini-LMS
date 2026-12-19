@@ -1,17 +1,16 @@
--- pgTAP tests for the role model, triggers, column privileges and RLS policies.
--- Run with `pnpm db:test` against the local Supabase stack.
---
--- Everything runs in one transaction and is rolled back at the end, so fixture
--- users and consultations never persist. Fixture IDs are chosen far away from
--- the local seed IDs so the suite also passes on a seeded database.
+-- pgTAP tests for RBAC, tutor operations, triggers, privileges and RLS.
+-- Runs in a single transaction and rolls back, so fixtures never persist.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(93);
+select no_plan();
 
--- Test timestamp helpers around the default Australia/Melbourne policy.
+-- ---------------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------------
+
 create function pg_temp.slot(days_ahead integer, local_hour integer)
 returns timestamptz
 language sql
@@ -32,38 +31,159 @@ as $$
   from target;
 $$;
 
-create function pg_temp.next_dow(dow integer, days_ahead integer, local_hour integer)
-returns timestamptz
-language sql
-stable
+create function pg_temp.error_of(p_sql text)
+returns text
+language plpgsql
 as $$
-  with base as (
-    select ((now() at time zone 'Australia/Melbourne')::date + days_ahead) as d
-  ),
-  target as (
-    select d + (((dow - pg_catalog.date_part('isodow', d)::int) + 7) % 7) as d
-    from base
-  )
-  select ((d + make_interval(hours => local_hour)) at time zone 'Australia/Melbourne')
-  from target;
+begin
+  execute p_sql;
+  return 'NO_ERROR';
+exception when others then
+  return sqlstate || ':' || sqlerrm;
+end;
 $$;
 
-select set_config('test.slot2', pg_temp.slot(2, 10)::text, true);
-select set_config('test.slot3', pg_temp.slot(3, 10)::text, true);
-select set_config('test.slot4', pg_temp.slot(4, 10)::text, true);
-select set_config('test.slot5', pg_temp.slot(5, 10)::text, true);
-select set_config('test.slot6', pg_temp.slot(6, 10)::text, true);
-select set_config('test.slot7', pg_temp.slot(7, 10)::text, true);
-select set_config('test.slot_late', pg_temp.slot(4, 19)::text, true);
-select set_config('test.slot_early', pg_temp.slot(4, 3)::text, true);
-select set_config('test.slot_sunday', pg_temp.next_dow(7, 2, 10)::text, true);
+-- Remembers the latest error seen by pg_temp.capture_error().
+create function pg_temp.capture_error(p_sql text)
+returns text
+language plpgsql
+as $$
+begin
+  execute p_sql;
+  return 'NO_ERROR';
+exception when others then
+  return sqlstate || ':' || sqlerrm;
+end;
+$$;
+
+create function pg_temp.act_as(p_sub text)
+returns void
+language sql
+as $$
+  select set_config('request.jwt.claim.sub', p_sub, true),
+         set_config(
+           'request.jwt.claims',
+           jsonb_build_object('sub', p_sub, 'role', 'authenticated')::text,
+           true
+         );
+$$;
+
+-- Internal-state inspection helpers owned by the test owner so authenticated
+-- test blocks can verify tables that intentionally have no client privileges.
+create function pg_temp.handoff_id(p_consultation uuid)
+returns uuid
+language sql
+stable
+security definer
+as $$
+  select id from public.consultation_handoffs
+  where consultation_id = p_consultation and status = 'open'
+  limit 1;
+$$;
+
+create function pg_temp.handoff_status(p_consultation uuid)
+returns text
+language sql
+stable
+security definer
+as $$
+  select status::text from public.consultation_handoffs
+  where consultation_id = p_consultation
+  order by created_at desc
+  limit 1;
+$$;
+
+create function pg_temp.handoff_exists(
+  p_consultation uuid,
+  p_status text,
+  p_reason text
+)
+returns boolean
+language sql
+stable
+security definer
+as $$
+  select exists (
+    select 1 from public.consultation_handoffs
+    where consultation_id = p_consultation
+      and status = p_status
+      and (p_reason is null or reason = p_reason)
+  );
+$$;
+
+create function pg_temp.leave_id(p_tutor uuid, p_status text)
+returns uuid
+language sql
+stable
+security definer
+as $$
+  select id from public.tutor_time_off
+  where tutor_id = p_tutor and status = p_status
+  order by created_at desc
+  limit 1;
+$$;
+
+create function pg_temp.leave_status(p_tutor uuid)
+returns text
+language sql
+stable
+security definer
+as $$
+  select status::text from public.tutor_time_off
+  where tutor_id = p_tutor and reviewed_at is not null
+  order by reviewed_at desc
+  limit 1;
+$$;
+
+create function pg_temp.audit_exists(p_action text, p_entity uuid default null)
+returns boolean
+language sql
+stable
+security definer
+as $$
+  select exists (
+    select 1 from public.audit_events
+    where action = p_action
+      and (p_entity is null or entity_id = p_entity)
+  );
+$$;
+
+create function pg_temp.outbox_count()
+returns integer
+language sql
+stable
+security definer
+as $$
+  select count(*)::int from public.notification_outbox;
+$$;
+
+create function pg_temp.assigned_tutor(p_consultation uuid)
+returns uuid
+language sql
+stable
+security definer
+as $$
+  select assigned_tutor_id from public.consultations where id = p_consultation;
+$$;
+
+select set_config('test.c1', pg_temp.slot(2, 8)::text, true);
+select set_config('test.c3', pg_temp.slot(3, 9)::text, true);
+select set_config('test.c4', pg_temp.slot(4, 10)::text, true);
+select set_config('test.c5', pg_temp.slot(9, 9)::text, true);
+select set_config('test.c6', pg_temp.slot(10, 10)::text, true);
+select set_config('test.c7', pg_temp.slot(11, 11)::text, true);
+select set_config('test.c8', pg_temp.slot(12, 12)::text, true);
+select set_config('test.c9', pg_temp.slot(10, 10)::text, true);
+select set_config('test.d14', pg_temp.slot(14, 14)::text, true);
+select set_config('test.d15', pg_temp.slot(15, 15)::text, true);
+select set_config('test.d16', pg_temp.slot(16, 16)::text, true);
+select set_config('test.d17', pg_temp.slot(17, 17)::text, true);
+select set_config('test.past', (now() - interval '2 days')::text, true);
 
 -- ---------------------------------------------------------------------------
--- Fixtures (created as the database owner, which bypasses RLS)
+-- Fixtures (created as database owner, bypassing RLS)
 -- ---------------------------------------------------------------------------
 
--- Student A carries role metadata asking to be an admin; the trigger must
--- ignore it and create a student profile.
 insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data)
 values
   (
@@ -80,19 +200,86 @@ values
   ),
   (
     'aaaaaaaa-0000-4000-8000-000000000003',
+    'rls-test-tutor-a@example.test',
+    '{"role":"admin"}'::jsonb,
+    '{}'::jsonb
+  ),
+  (
+    'aaaaaaaa-0000-4000-8000-000000000004',
+    'rls-test-tutor-b@example.test',
+    '{}'::jsonb,
+    '{}'::jsonb
+  ),
+  (
+    'aaaaaaaa-0000-4000-8000-000000000005',
+    'rls-test-coordinator@example.test',
+    '{}'::jsonb,
+    '{}'::jsonb
+  ),
+  (
+    'aaaaaaaa-0000-4000-8000-000000000006',
     'rls-test-admin@example.test',
     '{}'::jsonb,
     '{}'::jsonb
   );
 
--- Trusted SQL promotes the third fixture user to admin.
-update public.profiles
-set role = 'admin'
-where id = 'aaaaaaaa-0000-4000-8000-000000000003';
+update public.profiles as p
+set display_name = v.display_name
+from (
+  values
+    ('aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'Student A'),
+    ('aaaaaaaa-0000-4000-8000-000000000002'::uuid, 'Student B'),
+    ('aaaaaaaa-0000-4000-8000-000000000003'::uuid, 'Tutor A'),
+    ('aaaaaaaa-0000-4000-8000-000000000004'::uuid, 'Tutor B'),
+    ('aaaaaaaa-0000-4000-8000-000000000005'::uuid, 'Coordinator'),
+    ('aaaaaaaa-0000-4000-8000-000000000006'::uuid, 'Admin')
+) as v(id, display_name)
+where p.id = v.id;
+
+-- Staff roles are added explicitly; the signup trigger must have only granted
+-- student to each user, including tutor A who carried admin metadata.
+delete from public.user_roles
+where user_id in (
+  'aaaaaaaa-0000-4000-8000-000000000003',
+  'aaaaaaaa-0000-4000-8000-000000000004',
+  'aaaaaaaa-0000-4000-8000-000000000005',
+  'aaaaaaaa-0000-4000-8000-000000000006'
+);
+
+insert into public.user_roles (user_id, role_code) values
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'tutor'),
+  ('aaaaaaaa-0000-4000-8000-000000000004', 'tutor'),
+  ('aaaaaaaa-0000-4000-8000-000000000005', 'coordinator'),
+  ('aaaaaaaa-0000-4000-8000-000000000006', 'admin');
+
+-- Keep the fixture admin as the only admin so the last-admin guard can be
+-- tested inside this rolled-back transaction (seed admins stay intact outside).
+delete from public.user_roles
+where role_code = 'admin'
+  and user_id <> 'aaaaaaaa-0000-4000-8000-000000000006';
+
+insert into public.tutor_profiles (user_id, is_active) values
+  ('aaaaaaaa-0000-4000-8000-000000000003', true),
+  ('aaaaaaaa-0000-4000-8000-000000000004', true);
+
+insert into public.tutor_availability_rules (
+  tutor_id,
+  weekday,
+  start_local,
+  end_local
+)
+select tutor_id, weekday, time '08:00', time '20:00'
+from (
+  values
+    ('aaaaaaaa-0000-4000-8000-000000000003'::uuid),
+    ('aaaaaaaa-0000-4000-8000-000000000004'::uuid)
+) as tutors(tutor_id)
+cross join generate_series(1, 7) as weekday;
 
 insert into public.consultations (
   id,
   student_id,
+  assigned_tutor_id,
   first_name,
   last_name,
   reason,
@@ -103,857 +290,1175 @@ values
   (
     'bbbbbbbb-0000-4000-8000-000000000001',
     'aaaaaaaa-0000-4000-8000-000000000001',
+    'aaaaaaaa-0000-4000-8000-000000000003',
     'Student',
     'A',
-    'Student A scheduled fixture',
-    current_setting('test.slot2')::timestamptz,
+    'Tutor A scheduled fixture one',
+    current_setting('test.c1')::timestamptz,
     'scheduled'
   ),
   (
     'bbbbbbbb-0000-4000-8000-000000000002',
     'aaaaaaaa-0000-4000-8000-000000000001',
+    'aaaaaaaa-0000-4000-8000-000000000003',
     'Student',
     'A',
-    'Student A completed fixture',
-    now() - interval '2 days',
+    'Tutor A completed fixture',
+    current_setting('test.past')::timestamptz,
     'completed'
   ),
   (
     'bbbbbbbb-0000-4000-8000-000000000003',
     'aaaaaaaa-0000-4000-8000-000000000002',
+    'aaaaaaaa-0000-4000-8000-000000000004',
     'Student',
     'B',
-    'Student B scheduled fixture',
-    current_setting('test.slot3')::timestamptz,
+    'Tutor B scheduled fixture',
+    current_setting('test.c3')::timestamptz,
     'scheduled'
   ),
   (
     'bbbbbbbb-0000-4000-8000-000000000004',
     'aaaaaaaa-0000-4000-8000-000000000002',
+    'aaaaaaaa-0000-4000-8000-000000000004',
     'Student',
     'B',
-    'Student B cancelled fixture',
-    current_setting('test.slot4')::timestamptz,
+    'Tutor B cancelled fixture',
+    current_setting('test.c4')::timestamptz,
     'cancelled'
+  ),
+  (
+    'bbbbbbbb-0000-4000-8000-000000000005',
+    'aaaaaaaa-0000-4000-8000-000000000001',
+    'aaaaaaaa-0000-4000-8000-000000000003',
+    'Student',
+    'A',
+    'Tutor A outcome fixture',
+    current_setting('test.c5')::timestamptz,
+    'scheduled'
+  ),
+  (
+    'bbbbbbbb-0000-4000-8000-000000000006',
+    'aaaaaaaa-0000-4000-8000-000000000001',
+    'aaaaaaaa-0000-4000-8000-000000000003',
+    'Student',
+    'A',
+    'Tutor A cover request fixture',
+    current_setting('test.c6')::timestamptz,
+    'scheduled'
+  ),
+  (
+    'bbbbbbbb-0000-4000-8000-000000000007',
+    'aaaaaaaa-0000-4000-8000-000000000002',
+    'aaaaaaaa-0000-4000-8000-000000000003',
+    'Student',
+    'B',
+    'Tutor A leave and reassignment fixture',
+    current_setting('test.c7')::timestamptz,
+    'scheduled'
+  ),
+  (
+    'bbbbbbbb-0000-4000-8000-000000000008',
+    'aaaaaaaa-0000-4000-8000-000000000001',
+    'aaaaaaaa-0000-4000-8000-000000000003',
+    'Student',
+    'A',
+    'Student cancellation fixture',
+    current_setting('test.c8')::timestamptz,
+    'scheduled'
+  ),
+  (
+    'bbbbbbbb-0000-4000-8000-000000000009',
+    'aaaaaaaa-0000-4000-8000-000000000002',
+    'aaaaaaaa-0000-4000-8000-000000000004',
+    'Student',
+    'B',
+    'Tutor B conflicting slot fixture',
+    current_setting('test.c9')::timestamptz,
+    'scheduled'
   );
 
-select throws_ok(
-  $$update public.scheduling_settings
-      set time_zone = 'Not/AZone'
-    where id = true$$,
-  '23514'::char(5),
-  'Choose a valid time zone.',
-  'scheduling_settings rejects invalid IANA timezone updates'
-);
-
 -- ---------------------------------------------------------------------------
--- Function privileges and the new-user trigger
+-- Static privilege and seed checks
 -- ---------------------------------------------------------------------------
 
 select ok(
   not has_function_privilege('authenticated', 'public.handle_new_user()', 'execute'),
-  'authenticated cannot execute the new-user trigger function directly'
-);
-
-select ok(
-  not has_function_privilege('authenticated', 'public.set_updated_at()', 'execute'),
-  'authenticated cannot execute the updated_at trigger function directly'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.is_admin()', 'execute'),
-  'authenticated can execute is_admin()'
-);
-
-select ok(
-  not has_function_privilege('anon', 'public.is_admin()', 'execute'),
-  'anon cannot execute is_admin()'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.consultation_status_counts()', 'execute'),
-  'authenticated can execute consultation_status_counts()'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.student_consultation_status_counts()', 'execute'),
-  'authenticated can execute student_consultation_status_counts()'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.list_student_consultations(integer, integer)', 'execute'),
-  'authenticated can execute list_student_consultations()'
-);
-
-select ok(
-  has_function_privilege('authenticated', 'public.consume_rate_limit(text)', 'execute'),
-  'authenticated can execute consume_rate_limit()'
+  'authenticated cannot execute the signup trigger function directly'
 );
 
 select ok(
   not has_function_privilege('authenticated', 'public.enforce_consultation_policy()', 'execute'),
-  'authenticated cannot execute the booking-policy trigger function directly'
+  'authenticated cannot execute the policy trigger function directly'
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.get_scheduling_settings()', 'execute'),
-  'authenticated can execute get_scheduling_settings()'
+  has_function_privilege('authenticated', 'public.get_my_access()', 'execute'),
+  'authenticated can execute get_my_access()'
+);
+select ok(
+  not has_function_privilege('anon', 'public.get_my_access()', 'execute'),
+  'anon cannot execute get_my_access()'
+);
+select ok(
+  not has_function_privilege('anon', 'public.get_tutor_schedule(timestamptz,timestamptz)', 'execute'),
+  'anon cannot execute get_tutor_schedule()'
+);
+select ok(
+  not has_function_privilege('anon', 'public.reschedule_consultation(uuid,timestamptz,text)', 'execute'),
+  'anon cannot execute reschedule_consultation()'
+);
+select ok(
+  not has_function_privilege('anon', 'public.mark_notifications_read()', 'execute'),
+  'anon cannot execute mark_notifications_read()'
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.get_scheduling_settings()', 'execute'),
-  'anon cannot execute get_scheduling_settings()'
+  not has_table_privilege('authenticated', 'public.user_roles', 'select'),
+  'authenticated has no direct access to user_roles'
 );
-
 select ok(
-  has_function_privilege('authenticated', 'public.get_idempotent_booking(text)', 'execute'),
-  'authenticated can execute get_idempotent_booking()'
+  not has_table_privilege('authenticated', 'public.audit_events', 'select'),
+  'authenticated has no direct access to audit_events'
 );
-
 select ok(
-  has_function_privilege('authenticated', 'public.remember_booking_idempotency_key(text, uuid)', 'execute'),
-  'authenticated can execute remember_booking_idempotency_key()'
+  not has_table_privilege('authenticated', 'public.notification_outbox', 'select'),
+  'authenticated has no direct access to notification_outbox'
 );
-
 select ok(
-  not has_function_privilege('anon', 'public.consultation_status_counts()', 'execute'),
-  'anon cannot execute consultation_status_counts()'
+  not has_table_privilege('authenticated', 'public.tutor_time_off', 'select'),
+  'authenticated has no direct access to tutor_time_off'
 );
-
 select ok(
-  not has_function_privilege('anon', 'public.student_consultation_status_counts()', 'execute'),
-  'anon cannot execute student_consultation_status_counts()'
+  not has_table_privilege('authenticated', 'public.consultation_handoffs', 'select'),
+  'authenticated has no direct access to consultation_handoffs'
 );
-
 select ok(
-  not has_function_privilege('anon', 'public.list_student_consultations(integer, integer)', 'execute'),
-  'anon cannot execute list_student_consultations()'
+  not has_table_privilege('authenticated', 'public.consultations', 'update'),
+  'authenticated has no direct UPDATE privilege on consultations'
 );
-
 select ok(
-  not has_function_privilege('anon', 'public.consume_rate_limit(text)', 'execute'),
-  'anon cannot execute consume_rate_limit()'
+  not has_table_privilege('authenticated', 'public.consultations', 'delete'),
+  'authenticated has no direct DELETE privilege on consultations'
+);
+select ok(
+  not has_table_privilege('anon', 'public.consultations', 'select'),
+  'anon has no privilege on consultations'
 );
 
+-- The trigger forced Student even though tutor A carried admin metadata.
 select is(
-  (select role::text from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
+  (
+    select string_agg(role_code, ',' order by role_code)
+    from public.user_roles
+    where user_id = 'aaaaaaaa-0000-4000-8000-000000000001'
+  ),
   'student',
-  'trigger forces the student role and ignores admin role metadata'
+  'signup trigger grants only Student and ignores role metadata'
 );
-
 select is(
   (
     select count(*)::int
-    from public.profiles
-    where id in (
-      'aaaaaaaa-0000-4000-8000-000000000001',
-      'aaaaaaaa-0000-4000-8000-000000000002',
-      'aaaaaaaa-0000-4000-8000-000000000003'
-    )
+    from public.tutor_profiles
+    where user_id = 'aaaaaaaa-0000-4000-8000-000000000001'
   ),
-  3,
-  'trigger creates a profile for every new auth user'
+  0,
+  'signup does not create a tutor profile for a student'
 );
 
 -- ---------------------------------------------------------------------------
--- Student A
+-- Student A: RBAC helpers, own-row visibility and direct-write denials
 -- ---------------------------------------------------------------------------
 
 set local role authenticated;
-set local request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000001';
-
-select results_eq(
-  'select count(*)::bigint from public.consultations',
-  array[2::bigint],
-  'student A sees only their own two consultations'
-);
-
-select is_empty(
-  $$select 1 from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000003'::uuid$$,
-  'student A cannot select student B consultation by id'
-);
-
-select results_eq(
-  'select id from public.profiles',
-  array['aaaaaaaa-0000-4000-8000-000000000001'::uuid],
-  'student A reads only their own profile row'
-);
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
 
 select is(
-  (select public.is_admin()),
-  false,
-  'is_admin() is false for a student'
+  (select public.get_my_access() -> 'roles'),
+  '["student"]'::jsonb,
+  'student get_my_access returns the student role'
 );
-
-select throws_ok(
-  'select count(*) from public.rate_limit_windows',
-  '42501'::char(5),
-  null::text,
-  'students cannot read the rate-limit table'
+select ok(
+  (select public.get_my_access() -> 'permissions')
+    @> '["consultation.book.own","consultation.read.own","consultation.manage.own"]'::jsonb,
+  'student get_my_access returns student capabilities'
 );
-
-select throws_ok(
-  $$insert into public.rate_limit_windows (user_id, action, window_start, hits)
-    values ('aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'consultation_create', now(), 0)$$,
-  '42501'::char(5),
-  null::text,
-  'students cannot write the rate-limit table directly'
+select ok(
+  not (select public.get_my_access() -> 'permissions') ? 'role.manage',
+  'student does not have role.manage'
 );
+select ok(public.has_permission('consultation.book.own'), 'student has consultation.book.own');
+select ok(not public.has_permission('consultation.read.all'), 'student lacks consultation.read.all');
+select ok(public.has_role('student'), 'student has the student role');
+select ok(not public.has_role('admin'), 'student lacks the admin role');
 
 select is(
-  (select format('%s,%s,%s,%s', total, scheduled, completed, cancelled)
-     from public.consultation_status_counts()),
-  '2,1,1,0',
-  'consultation_status_counts() counts only student A own rows by status'
-);
-
-select is(
-  (select format('%s,%s,%s,%s', total, scheduled, completed, cancelled)
-     from public.student_consultation_status_counts()),
-  '2,1,1,0',
-  'student_consultation_status_counts() counts student A own rows for the dashboard'
-);
-
-select results_eq(
-  $$select id from public.list_student_consultations(20, 0)$$,
-  array[
-    'bbbbbbbb-0000-4000-8000-000000000001'::uuid,
-    'bbbbbbbb-0000-4000-8000-000000000002'::uuid
-  ],
-  'list_student_consultations() returns scheduled rows first, then history'
-);
-
-select results_eq(
-  $$select id from public.list_student_consultations(1, 1)$$,
-  array['bbbbbbbb-0000-4000-8000-000000000002'::uuid],
-  'list_student_consultations() paginates with limit and offset'
-);
-
-select is(
-  (select count(*)::int from public.list_student_consultations(100000, 0)),
-  2,
-  'list_student_consultations() clamps oversized page sizes'
-);
-
-select throws_ok(
-  'select * from public.scheduling_settings',
-  '42501'::char(5),
-  null::text,
-  'students cannot read the scheduling_settings table directly'
-);
-
-select is(
-  (select time_zone from public.get_scheduling_settings()),
-  'Australia/Melbourne',
-  'get_scheduling_settings() exposes the configured policy to signed-in users'
-);
-
-select throws_ok(
-  'select * from public.booking_idempotency_keys',
-  '42501'::char(5),
-  null::text,
-  'students cannot read the idempotency table directly'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Past booking',
-      now() - interval '1 hour'
-    )$$,
-  '23514'::char(5),
-  'Choose a date and time in the future.',
-  'student A cannot book a consultation in the past even via direct PostgREST'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Too soon',
-      now() + interval '10 minutes'
-    )$$,
-  '23514'::char(5),
-  'Choose a time at least 60 minutes from now.',
-  'student A cannot book inside the minimum notice window'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Too far',
-      now() + interval '200 days'
-    )$$,
-  '23514'::char(5),
-  'Choose a date within the next 180 days.',
-  'student A cannot book beyond the horizon'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Outside hours',
-      current_setting('test.slot_early')::timestamptz
-    )$$,
-  '23514'::char(5),
-  'Choose a time during consultation hours.',
-  'student A cannot book outside consultation hours'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Closed day',
-      current_setting('test.slot_sunday')::timestamptz
-    )$$,
-  '23514'::char(5),
-  'Choose a day when consultations are available.',
-  'student A cannot book on a closed weekday'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Overlapping booking',
-      current_setting('test.slot2')::timestamptz
-    )$$,
-  '23P01'::char(5),
-  'You already have a consultation at that time.',
-  'student A cannot double-book an overlapping slot'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at, time_zone)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Bad timezone',
-      current_setting('test.slot7')::timestamptz,
-      'Not/AZone'
-    )$$,
-  '23514'::char(5),
-  'Choose a valid time zone.',
-  'student A cannot write an invalid IANA timezone'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at, duration_minutes)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Too long',
-      current_setting('test.slot7')::timestamptz,
-      240
-    )$$,
-  '23514'::char(5),
-  'Choose a valid consultation duration.',
-  'student A cannot book outside the policy duration bounds'
-);
-
-select results_eq(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Late boundary booking',
-      current_setting('test.slot_late')::timestamptz
-    )
-    returning status::text$$,
-  array['scheduled'],
-  'a consultation ending exactly at closing time is allowed'
-);
-
-select throws_ok(
-  $$update public.consultations
-      set scheduled_at = now() - interval '1 day'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid$$,
-  '23514'::char(5),
-  'Choose a date and time in the future.',
-  'student A cannot reschedule a consultation into the past'
-);
-
-select is_empty(
-  $$update public.consultations
-      set status = 'cancelled'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000003'::uuid
-    returning 1$$,
-  'student A cannot update student B consultation'
-);
-
-select throws_ok(
-  $$update public.consultations
-      set first_name = 'Hacked'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot change first_name on their own consultation'
-);
-
-select throws_ok(
-  $$update public.consultations
-      set student_id = 'aaaaaaaa-0000-4000-8000-000000000002'::uuid
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot reassign their own consultation to another student'
-);
-
-select throws_ok(
-  $$insert into public.consultations (id, student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      gen_random_uuid(),
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Forged id',
-      now() + interval '1 day'
-    )$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot supply a custom consultation id'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at, status)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Student',
-      'A',
-      'Forged status',
-      now() + interval '1 day',
-      'completed'
-    )$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot set status directly when booking'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000002'::uuid,
-      'Student',
-      'B',
-      'Forged owner',
-      current_setting('test.slot7')::timestamptz
-    )$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot create a booking for another student'
-);
-
-select throws_ok(
-  $$delete from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot delete a consultation'
-);
-
-select throws_ok(
-  $$update public.profiles
-      set role = 'admin'
-    where id = 'aaaaaaaa-0000-4000-8000-000000000001'::uuid$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot promote their own profile to admin'
-);
-
-select throws_ok(
-  $$insert into public.profiles (id, role)
-    values ('aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'admin')$$,
-  '42501'::char(5),
-  null::text,
-  'student A cannot insert a profile row'
-);
-
-select results_eq(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Mia',
-      'Chen',
-      'New booking fixture',
-      current_setting('test.slot5')::timestamptz
-    )
-    returning status::text$$,
-  array['scheduled'],
-  'student A can book for themselves and the status defaults to scheduled'
-);
-
-select results_eq(
-  $$update public.consultations
-      set status = 'completed'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-    returning status::text$$,
-  array['completed'],
-  'student A can mark their own consultation complete'
-);
-
-select results_eq(
-  $$update public.consultations
-      set status = 'scheduled',
-          scheduled_at = current_setting('test.slot6')::timestamptz
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-    returning status::text$$,
-  array['scheduled'],
-  'student A can mark their own consultation incomplete and reschedule it'
-);
-
-select results_eq(
-  $$update public.consultations
-      set status = 'cancelled'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-    returning status::text$$,
-  array['cancelled'],
-  'student A can cancel their own consultation'
-);
-
-select is_empty(
-  $$update public.consultations
-      set status = 'scheduled'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-    returning 1$$,
-  'a cancelled consultation cannot be reopened'
-);
-
-select is_empty(
-  $$update public.consultations
-      set scheduled_at = current_setting('test.slot7')::timestamptz
-    where id = 'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-    returning 1$$,
-  'a cancelled consultation cannot be rescheduled'
-);
-
-with inserted as (
-  insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-  values (
-    'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-    'Student',
-    'A',
-    'Idempotency fixture',
-    current_setting('test.slot7')::timestamptz
-  )
-  returning id
-)
-select is(
-  public.remember_booking_idempotency_key('test-idem-key-1', id),
-  true,
-  'student A can remember an idempotency key for their own booking'
-)
-from inserted;
-
-select is(
-  (select count(*)::int from public.get_idempotent_booking('test-idem-key-1')),
+  (select count(*)::int from public.profiles),
   1,
-  'get_idempotent_booking() replays the stored booking for the caller'
+  'student reads only their own profile row'
 );
-
+select is(
+  (select count(*)::int from public.consultations),
+  5,
+  'student A sees only their own consultations'
+);
+select is_empty(
+  $$select id from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000003'$$,
+  'student A cannot see student B consultation by id'
+);
 select results_eq(
-  $$update public.consultations
-      set status = 'scheduled'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid
-    returning status::text$$,
-  array['scheduled'],
-  'a status-only toggle on a past-dated consultation is allowed'
+  $$select id from public.consultations order by id$$,
+  $$values
+    ('bbbbbbbb-0000-4000-8000-000000000001'::uuid),
+    ('bbbbbbbb-0000-4000-8000-000000000002'::uuid),
+    ('bbbbbbbb-0000-4000-8000-000000000005'::uuid),
+    ('bbbbbbbb-0000-4000-8000-000000000006'::uuid),
+    ('bbbbbbbb-0000-4000-8000-000000000008'::uuid)$$,
+  'student A row set contains only their five consultations'
 );
 
+select ok(
+  pg_temp.error_of($$select * from public.roles$$) like '42501:%',
+  'student cannot read roles directly'
+);
+select ok(
+  pg_temp.error_of($$select * from public.audit_events$$) like '42501:%',
+  'student cannot read audit_events directly'
+);
+select ok(
+  pg_temp.error_of(
+    $$update public.consultations set status = 'completed'
+      where id = 'bbbbbbbb-0000-4000-8000-000000000001'$$
+  ) like '42501:%',
+  'student cannot directly UPDATE consultations'
+);
+select ok(
+  pg_temp.error_of(
+    $$delete from public.consultations
+      where id = 'bbbbbbbb-0000-4000-8000-000000000001'$$
+  ) like '42501:%',
+  'student cannot delete a consultation'
+);
+
+-- Role management is denied to students.
+select ok(
+  pg_temp.error_of(
+    $$select public.grant_role('aaaaaaaa-0000-4000-8000-000000000002', 'admin')$$
+  ) like '42501:%',
+  'student cannot grant roles'
+);
+select ok(
+  pg_temp.error_of($$select public.admin_list_people()$$) like '42501:%',
+  'student cannot list people'
+);
+
+-- Booking validation: tutor required, active, available, not self, overlap-safe.
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001', 'Student', 'A', 'No tutor',
+        current_setting('test.d14')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) ~ '(42501|23514):',
+  'student booking requires an assigned tutor'
+);
+
+reset role;
+update public.tutor_profiles
+set is_active = false
+where user_id = 'aaaaaaaa-0000-4000-8000-000000000004';
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001',
+        'aaaaaaaa-0000-4000-8000-000000000004',
+        'Student', 'A', 'Inactive tutor booking',
+        current_setting('test.d16')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '%Choose an active tutor.%',
+  'student cannot book an inactive tutor'
+);
+reset role;
+update public.tutor_profiles
+set is_active = true
+where user_id = 'aaaaaaaa-0000-4000-8000-000000000004';
+insert into public.tutor_time_off (tutor_id, starts_at, ends_at, kind, status)
+values (
+  'aaaaaaaa-0000-4000-8000-000000000003',
+  current_setting('test.d17')::timestamptz,
+  current_setting('test.d17')::timestamptz + interval '2 hours',
+  'sick',
+  'approved'
+);
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001',
+        'aaaaaaaa-0000-4000-8000-000000000003',
+        'Student', 'A', 'Tutor on leave booking',
+        current_setting('test.d17')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '%That tutor is not available at that time.%',
+  'student cannot book a tutor on approved leave'
+);
+reset role;
+delete from public.tutor_time_off
+where tutor_id = 'aaaaaaaa-0000-4000-8000-000000000003'
+  and status = 'approved';
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000001');
+
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001',
+        'aaaaaaaa-0000-4000-8000-000000000003',
+        'Student', 'A', 'Student overlap booking',
+        current_setting('test.c1')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '%You already have a consultation at that time.%',
+  'student cannot double-book the same time'
+);
+
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001',
+        'Student', 'A', 'Self tutor booking',
+        current_setting('test.d14')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '%Choose a different tutor.%',
+  'a tutor-role user cannot assign themselves as their own tutor'
+);
+
+-- Student A books with tutor A in a valid slot.
+select lives_ok(
+  $$insert into public.consultations
+      (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+    values (
+      'aaaaaaaa-0000-4000-8000-000000000001',
+      'aaaaaaaa-0000-4000-8000-000000000003',
+      'Student', 'A', 'Valid student booking',
+      current_setting('test.d14')::timestamptz, 'Australia/Melbourne', 60
+    )$$,
+  'student books their own consultation with an available tutor'
+);
+select is(
+  (
+    select assigned_tutor_id
+    from public.consultations
+    where reason = 'Valid student booking'
+  ),
+  'aaaaaaaa-0000-4000-8000-000000000003'::uuid,
+  'booking stores the selected tutor'
+);
+select is(
+  (
+    select ends_at - scheduled_at
+    from public.consultations
+    where reason = 'Valid student booking'
+  ),
+  interval '60 minutes',
+  'database computes ends_at from the duration'
+);
+
+select ok(
+  pg_temp.error_of(
+    $$select public.record_consultation_outcome(
+        'bbbbbbbb-0000-4000-8000-000000000001'::uuid,
+        'completed'::public.consultation_status
+      )$$
+  ) like '42501:%',
+  'student cannot record a consultation outcome'
+);
+
+-- Student A cannot touch student B rows through mutation RPCs.
+select ok(
+  pg_temp.error_of(
+    $$select public.cancel_consultation('bbbbbbbb-0000-4000-8000-000000000003'::uuid)$$
+  ) like 'P0002:%',
+  'student A cannot cancel student B consultation'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.reschedule_consultation(
+        'bbbbbbbb-0000-4000-8000-000000000003'::uuid,
+        current_setting('test.d15')::timestamptz,
+        'Australia/Melbourne'
+      )$$
+  ) like 'P0002:%',
+  'student A cannot reschedule student B consultation'
+);
+
+-- Student A reschedules own row, then cancels own row through RPCs.
+select lives_ok(
+  $$select public.reschedule_consultation(
+      'bbbbbbbb-0000-4000-8000-000000000008'::uuid,
+      current_setting('test.d15')::timestamptz,
+      'Australia/Melbourne'
+    )$$,
+  'student A can reschedule their own scheduled consultation'
+);
+select is(
+  (
+    select scheduled_at
+    from public.consultations
+    where id = 'bbbbbbbb-0000-4000-8000-000000000008'
+  ),
+  current_setting('test.d15')::timestamptz,
+  'reschedule persists the new start time'
+);
+select lives_ok(
+  $$select public.cancel_consultation('bbbbbbbb-0000-4000-8000-000000000008'::uuid)$$,
+  'student A can cancel their own scheduled consultation'
+);
 select is(
   (
     select status::text
     from public.consultations
-    where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid
+    where id = 'bbbbbbbb-0000-4000-8000-000000000008'
   ),
-  'scheduled',
-  'the past-dated consultation was reopened by the status-only toggle'
+  'cancelled',
+  'cancellation sets status to cancelled'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.cancel_consultation('bbbbbbbb-0000-4000-8000-000000000008'::uuid)$$
+  ) like 'P0001:%',
+  'cancelled consultations cannot be changed again'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.reschedule_consultation(
+        'bbbbbbbb-0000-4000-8000-000000000002'::uuid,
+        current_setting('test.d15')::timestamptz,
+        'Australia/Melbourne'
+      )$$
+  ) like 'P0001:%',
+  'completed consultations cannot be rescheduled'
 );
 
-update public.consultations
-set status = 'completed'
-where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid;
-
--- ---------------------------------------------------------------------------
--- Student B
--- ---------------------------------------------------------------------------
-
-set local request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000002';
-
-select results_eq(
-  'select count(*)::bigint from public.consultations',
-  array[2::bigint],
-  'student B sees only their own two consultations, including after A wrote data'
-);
-
-select is_empty(
-  $$update public.consultations
-      set status = 'completed'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000002'::uuid
-    returning 1$$,
-  'student B cannot update student A consultation'
-);
-
-select is(
-  (select format('%s,%s,%s,%s', total, scheduled, completed, cancelled)
-     from public.consultation_status_counts()),
-  '2,1,0,1',
-  'consultation_status_counts() for student B excludes student A rows'
-);
-
-select is(
-  public.remember_booking_idempotency_key(
-    'stolen-key',
-    'bbbbbbbb-0000-4000-8000-000000000001'::uuid
-  ),
-  false,
-  'student B cannot store an idempotency key for another student booking'
-);
-
-select is_empty(
-  $$select 1 from public.get_idempotent_booking('test-idem-key-1')$$,
-  'student B cannot replay student A idempotency key'
-);
-
-select results_eq(
-  $$select id from public.list_student_consultations(20, 0)$$,
-  array[
-    'bbbbbbbb-0000-4000-8000-000000000003'::uuid,
-    'bbbbbbbb-0000-4000-8000-000000000004'::uuid
-  ],
-  'list_student_consultations() for student B returns only their own rows in dashboard order'
-);
-
--- Rate limiting: per-user hourly fixed windows, tracked independently by action.
-select is(
-  (select public.consume_rate_limit('consultation_update')),
-  true,
-  'the first update attempt within the hourly window is allowed'
-);
-
+-- Student A sees the notification generated for their tutor? No — own inbox only.
 select is(
   (
     select count(*)::int
-    from (
-      select public.consume_rate_limit('consultation_create') as allowed
-      from generate_series(1, 35)
-    ) as attempts
-    where allowed
+    from public.notifications
+    where user_id = 'aaaaaaaa-0000-4000-8000-000000000001'
   ),
-  30,
-  'the create quota allows 30 attempts per hourly window and blocks the rest'
+  0,
+  'student only sees their own notifications'
 );
 
-select is(
-  (select public.consume_rate_limit('unknown_action')),
-  false,
-  'unknown rate-limit actions are rejected'
-);
+reset role;
+
+-- Student B sees only their own rows, cannot read student A's, and cannot
+-- change a cancelled consultation.
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000002');
 
 select is(
-  (select public.consume_rate_limit('consultation_update')),
-  true,
-  'the update quota is tracked independently from the create quota'
+  (select count(*)::int from public.consultations),
+  4,
+  'student B sees only their own consultations'
 );
+select is_empty(
+  $$select id from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000001'$$,
+  'student B cannot see student A consultation by id'
+);
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000003',
+        'Student', 'B', 'Book for someone else',
+        current_setting('test.d16')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '42501:%',
+  'student B cannot create a booking for student A'
+);
+select ok(
+  pg_temp.error_of(
+    $$insert into public.consultations
+        (student_id, assigned_tutor_id, first_name, last_name, reason, scheduled_at, time_zone, duration_minutes)
+      values (
+        'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003',
+        'Student', 'B', 'Tutor overlap booking',
+        current_setting('test.c1')::timestamptz, 'Australia/Melbourne', 60
+      )$$
+  ) like '%That tutor is already booked at that time.%',
+  'student B cannot book a tutor already booked at that time'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.reschedule_consultation(
+        'bbbbbbbb-0000-4000-8000-000000000004'::uuid,
+        current_setting('test.d16')::timestamptz,
+        'Australia/Melbourne'
+      )$$
+  ) like 'P0001:%',
+  'student B cannot reschedule a cancelled consultation'
+);
+
+reset role;
 
 -- ---------------------------------------------------------------------------
--- Admin
+-- Tutor A: assigned visibility, schedule, outcome, notes, cover, availability
 -- ---------------------------------------------------------------------------
 
-set local request.jwt.claim.sub = 'aaaaaaaa-0000-4000-8000-000000000003';
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000003');
 
 select is(
-  (select public.is_admin()),
-  true,
-  'is_admin() is true for an admin'
+  (select count(*)::int from public.consultations),
+  7,
+  'tutor A sees only consultations assigned to them'
+);
+select is_empty(
+  $$select id from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000003'$$,
+  'tutor A cannot see tutor B assigned consultations'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.admin_list_people()$$
+  ) like '42501:%',
+  'tutor cannot access admin people management'
+);
+select ok(
+  pg_temp.error_of(
+    $$select * from public.get_cover_queue()$$
+  ) like '42501:%',
+  'tutor cannot view the cover queue'
+);
+select ok(
+  pg_temp.error_of(
+    $$select * from public.get_team_schedule(now(), now() + interval '7 days')$$
+  ) like '42501:%',
+  'tutor cannot view the team schedule'
 );
 
-select results_eq(
-  $$select count(*)::bigint
-    from public.consultations
-    where id in (
-      'bbbbbbbb-0000-4000-8000-000000000001',
-      'bbbbbbbb-0000-4000-8000-000000000002',
-      'bbbbbbbb-0000-4000-8000-000000000003',
-      'bbbbbbbb-0000-4000-8000-000000000004'
+select ok(
+  (select jsonb_array_length(public.get_tutor_schedule(
+    now(), now() + interval '60 days'
+  ) -> 'consultations')) >= 6,
+  'tutor schedule returns their assigned consultations'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.get_tutor_schedule(now(), now() + interval '63 days')$$
+  ) like '22023:%',
+  'tutor schedule rejects ranges over 62 days'
+);
+select ok(
+  (select jsonb_array_length(public.get_my_availability() -> 'rules')) = 7,
+  'tutor availability returns the seven seeded weekly windows'
+);
+select ok(
+  (select public.get_my_availability() ->> 'active')::boolean,
+  'active tutor availability reports active true'
+);
+
+-- Direct notes table is RLS-scoped; authoring happens through the RPC.
+select lives_ok(
+  $$select public.add_consultation_note(
+      'bbbbbbbb-0000-4000-8000-000000000005'::uuid,
+      'Worked through chain rule examples; follow up with SAC paper.'
     )$$,
-  array[4::bigint],
-  'admin sees every consultation across both students'
+  'assigned tutor can add a private note'
+);
+select is(
+  (select count(*)::int from public.consultation_notes),
+  1,
+  'tutor can read their own authored note'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.add_consultation_note(
+        'bbbbbbbb-0000-4000-8000-000000000003'::uuid,
+        'Not assigned to this session.'
+      )$$
+  ) like 'P0002:%',
+  'tutor cannot add notes to unassigned consultations'
 );
 
+-- Outcomes: own assigned scheduled row only.
+select lives_ok(
+  $$select public.record_consultation_outcome(
+      'bbbbbbbb-0000-4000-8000-000000000005'::uuid,
+      'no_show'::public.consultation_status
+    )$$,
+  'assigned tutor can record a no-show outcome'
+);
 select is(
-  (select format('%s,%s,%s,%s', total, scheduled, completed, cancelled)
-     from public.consultation_status_counts()),
   (
-    select format(
-      '%s,%s,%s,%s',
-      count(*),
-      count(*) filter (where status = 'scheduled'),
-      count(*) filter (where status = 'completed'),
-      count(*) filter (where status = 'cancelled')
-    )
+    select status::text
     from public.consultations
+    where id = 'bbbbbbbb-0000-4000-8000-000000000005'
   ),
-  'consultation_status_counts() for an admin matches every visible consultation across all students'
+  'no_show',
+  'tutor outcome persists the no_show status'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.record_consultation_outcome(
+        'bbbbbbbb-0000-4000-8000-000000000005'::uuid,
+        'completed'::public.consultation_status
+      )$$
+  ) like 'P0001:%',
+  'recorded outcomes cannot be changed again'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.record_consultation_outcome(
+        'bbbbbbbb-0000-4000-8000-000000000003'::uuid,
+        'completed'::public.consultation_status
+      )$$
+  ) like '42501:%',
+  'tutor cannot record outcomes for another tutor''s consultation'
 );
 
-select is_empty(
-  $$select 1 from public.list_student_consultations(20, 0)$$,
-  'list_student_consultations() is scoped to auth.uid() even for an admin'
+-- Cover request is idempotent for the same open handoff.
+select lives_ok(
+  $$select public.request_consultation_cover(
+      'bbbbbbbb-0000-4000-8000-000000000006'::uuid,
+      'Conference clash'
+    )$$,
+  'assigned tutor can request cover for an upcoming consultation'
 );
+select is(
+  (
+    select public.request_consultation_cover(
+      'bbbbbbbb-0000-4000-8000-000000000006'::uuid,
+      'Duplicate request'
+    )
+  ),
+  pg_temp.handoff_id('bbbbbbbb-0000-4000-8000-000000000006'),
+  'repeated cover request returns the existing open handoff'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.request_consultation_cover(
+        'bbbbbbbb-0000-4000-8000-000000000003'::uuid, null
+      )$$
+  ) like 'P0002:%',
+  'tutor cannot request cover for another tutor''s consultation'
+);
+
+-- Availability validation.
+select lives_ok(
+  $$select public.replace_my_availability(
+      '[{"weekday":1,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":2,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":3,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":4,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":5,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":6,"start_local":"08:00","end_local":"20:00"},
+        {"weekday":7,"start_local":"08:00","end_local":"20:00"}]'::jsonb
+    )$$,
+  'tutor can replace availability when upcoming sessions are covered'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.replace_my_availability(
+        '[{"weekday":1,"start_local":"09:00","end_local":"12:00"},
+          {"weekday":1,"start_local":"11:00","end_local":"14:00"}]'::jsonb
+      )$$
+  ) like '%cannot overlap%',
+  'availability rejects overlapping windows'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.replace_my_availability('{}'::jsonb)$$
+  ) like '22023:%',
+  'availability rejects a non-array payload'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.replace_my_availability('[]'::jsonb)$$
+  ) like '%does not cover all upcoming consultations%',
+  'availability cannot drop cover for upcoming assigned consultations'
+);
+
+-- Requesting leave that overlaps a future assigned session.
+select lives_ok(
+  $$select public.request_tutor_leave(
+      current_setting('test.c7')::timestamptz - interval '1 hour',
+      current_setting('test.c7')::timestamptz + interval '2 hours',
+      'planned',
+      'Family event'
+    )$$,
+  'tutor can request leave'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.request_tutor_leave(
+        current_setting('test.c7')::timestamptz - interval '30 minutes',
+        current_setting('test.c7')::timestamptz + interval '3 hours',
+        'planned',
+        'Overlapping request'
+      )$$
+  ) like '23505:%',
+  'overlapping leave requests are rejected'
+);
+select is(
+  (select count(*)::int from public.list_my_time_off()),
+  1,
+  'tutor sees their own leave request'
+);
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Coordinator: team schedule, leave review, cover queue, reassignment
+-- ---------------------------------------------------------------------------
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000005');
 
 select is(
-  (select format('%s,%s,%s,%s', total, scheduled, completed, cancelled)
-     from public.student_consultation_status_counts()),
-  '0,0,0,0',
-  'student_consultation_status_counts() for an admin counts only the admin own rows, never system-wide totals'
+  (select count(*)::int from public.consultations),
+  0,
+  'coordinator has no direct consultations table access'
+);
+select is(
+  (select count(*)::int from public.consultation_notes),
+  0,
+  'coordinator cannot read private session notes'
 );
 
-select results_eq(
-  'select id from public.profiles',
-  array['aaaaaaaa-0000-4000-8000-000000000003'::uuid],
-  'admin reads only their own profile row (no blanket profile policy)'
+select ok(
+  (select public.get_my_access() -> 'permissions') ? 'assignment.manage',
+  'coordinator has assignment.manage'
+);
+select ok(
+  not ((select public.get_my_access() -> 'permissions') ? 'role.manage'),
+  'coordinator lacks role.manage'
 );
 
-select is_empty(
-  $$update public.consultations
-      set status = 'cancelled'
-    where id = 'bbbbbbbb-0000-4000-8000-000000000003'::uuid
-    returning 1$$,
-  'admin cannot update another student consultation'
+select ok(
+  (select jsonb_array_length(public.get_team_schedule(
+    now(), now() + interval '60 days'
+  ) -> 'consultations')) >= 9,
+  'coordinator team schedule returns consultations across tutors'
+);
+select is(
+  (
+    select public.get_team_schedule(now(), now() + interval '60 days') -> 'consultations' -> 0 ->> 'reason'
+  ),
+  null,
+  'coordinator team schedule omits consultation briefs by default'
+);
+select ok(
+  (select count(*)::int from public.list_tutors()) >= 2,
+  'coordinator can list tutors for operational filters'
+);
+select ok(
+  (select count(*)::int from public.list_leave_requests()) >= 1,
+  'coordinator can list pending leave requests'
 );
 
-select throws_ok(
-  $$delete from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000003'::uuid$$,
-  '42501'::char(5),
-  null::text,
-  'admin cannot delete a consultation'
-);
-
-select throws_ok(
-  $$insert into public.consultations (student_id, first_name, last_name, reason, scheduled_at)
-    values (
-      'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
-      'Admin',
-      'User',
-      'Forged booking',
-      current_setting('test.slot4')::timestamptz
+-- Approving leave opens cover requests for affected sessions.
+select lives_ok(
+  $$select public.review_tutor_leave(
+      pg_temp.leave_id('aaaaaaaa-0000-4000-8000-000000000003', 'requested'),
+      'approved'
     )$$,
-  '42501'::char(5),
-  null::text,
-  'admin cannot create a booking for a student'
+  'coordinator can approve a pending leave request'
 );
+select is(
+  pg_temp.leave_status('aaaaaaaa-0000-4000-8000-000000000003'),
+  'approved',
+  'approved leave records the decision'
+);
+select ok(
+  pg_temp.handoff_exists(
+    'bbbbbbbb-0000-4000-8000-000000000007', 'open', 'tutor_leave'
+  ),
+  'approving leave opens a cover request for every affected future session'
+);
+
+-- Cover queue and candidate eligibility.
+select ok(
+  (select count(*)::int from public.get_cover_queue()) >= 2,
+  'cover queue lists open handoffs'
+);
+select ok(
+  exists (
+    select 1 from public.get_cover_queue()
+    where consultation_id = 'bbbbbbbb-0000-4000-8000-000000000006'
+  ),
+  'cover queue includes the tutor-requested handoff'
+);
+select ok(
+  exists (
+    select 1 from public.get_reassignment_candidates(
+      'bbbbbbbb-0000-4000-8000-000000000007'::uuid
+    )
+    where tutor_id = 'aaaaaaaa-0000-4000-8000-000000000004'
+      and eligible = true
+  ),
+  'available replacement tutor is marked eligible'
+);
+select ok(
+  exists (
+    select 1 from public.get_reassignment_candidates(
+      'bbbbbbbb-0000-4000-8000-000000000006'::uuid
+    )
+    where tutor_id = 'aaaaaaaa-0000-4000-8000-000000000004'
+      and unavailable_reason = 'Already booked'
+  ),
+  'tutor with an overlapping booking is marked unavailable'
+);
+select ok(
+  exists (
+    select 1 from public.get_reassignment_candidates(
+      'bbbbbbbb-0000-4000-8000-000000000006'::uuid
+    )
+    where tutor_id = 'aaaaaaaa-0000-4000-8000-000000000003'
+      and unavailable_reason = 'Currently assigned'
+  ),
+  'current tutor is marked not eligible as a replacement'
+);
+
+-- Reassignment rejects overlapping target tutor and succeeds when free.
+select ok(
+  pg_temp.error_of(
+    $$select public.reassign_consultation(
+        'bbbbbbbb-0000-4000-8000-000000000006'::uuid,
+        'aaaaaaaa-0000-4000-8000-000000000004'::uuid,
+        'Should conflict'
+      )$$
+  ) like '%already booked%',
+  'reassignment rejects a tutor already booked at that time'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.reassign_consultation(
+        'bbbbbbbb-0000-4000-8000-000000000007'::uuid,
+        'aaaaaaaa-0000-4000-8000-000000000004'::uuid,
+        'Tutor A leave'
+      )$$
+  ) = 'NO_ERROR',
+  'coordinator reassigns an affected session to an eligible replacement'
+);
+select is(
+  pg_temp.assigned_tutor('bbbbbbbb-0000-4000-8000-000000000007'),
+  'aaaaaaaa-0000-4000-8000-000000000004'::uuid,
+  'reassignment updates the consultation owner tutor'
+);
+select is(
+  pg_temp.handoff_status('bbbbbbbb-0000-4000-8000-000000000007'),
+  'filled',
+  'reassignment fills the open handoff request'
+);
+select ok(
+  pg_temp.audit_exists('consultation.reassigned', 'bbbbbbbb-0000-4000-8000-000000000007'),
+  'reassignment writes an audit event'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.grant_role('aaaaaaaa-0000-4000-8000-000000000002', 'tutor')$$
+  ) like '42501:%',
+  'coordinator cannot grant roles'
+);
+
+-- Coordinator can record approved leave directly for a tutor.
+select lives_ok(
+  $$select public.admin_create_tutor_leave(
+      'aaaaaaaa-0000-4000-8000-000000000004',
+      current_setting('test.c3')::timestamptz - interval '30 minutes',
+      current_setting('test.c3')::timestamptz + interval '2 hours',
+      'sick',
+      'Same-day illness'
+    )$$,
+  'coordinator can record approved sick leave directly'
+);
+select ok(
+  pg_temp.handoff_exists(
+    'bbbbbbbb-0000-4000-8000-000000000003', 'open', 'tutor_leave'
+  ),
+  'direct sick leave flags the affected future session for cover'
+);
+
+-- Coordinator cannot see audit log or manage settings.
+select ok(
+  pg_temp.error_of($$select public.list_audit_events(50, 0)$$) like '42501:%',
+  'coordinator cannot read the audit log'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.update_scheduling_settings(
+        'Australia/Melbourne', '08:00', '20:00', array[1,2,3,4,5,6]::smallint[],
+        60, 180, 60, 30, 120, 15
+      )$$
+  ) like '42501:%',
+  'coordinator cannot update scheduling settings'
+);
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Tutor B: now sees the reassigned session, cannot see tutor A's rows
+-- ---------------------------------------------------------------------------
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000004');
+
+select ok(
+  exists (
+    select 1 from public.consultations
+    where id = 'bbbbbbbb-0000-4000-8000-000000000007'
+  ),
+  'replacement tutor now sees the reassigned consultation'
+);
+select is_empty(
+  $$select id from public.consultations where id = 'bbbbbbbb-0000-4000-8000-000000000001'$$,
+  'tutor B cannot see tutor A consultations'
+);
+select is(
+  (select count(*)::int from public.consultation_notes),
+  0,
+  'tutor B cannot read tutor A private notes'
+);
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Admin: read-all, people, roles, audit, settings, notifications
+-- ---------------------------------------------------------------------------
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000006');
+
+select ok(
+  (select count(*)::int from public.consultations) >= 10,
+  'admin with consultation.read.all sees every consultation including fixtures'
+);
+select is(
+  (select count(*)::int from public.consultation_notes),
+  1,
+  'admin with notes.read.all can read private session notes'
+);
+select ok(
+  (
+    select public.get_team_schedule(now(), now() + interval '60 days')
+      -> 'consultations' -> 0 ->> 'reason'
+  ) is not null and char_length(
+    (select public.get_team_schedule(now(), now() + interval '60 days')
+      -> 'consultations' -> 0 ->> 'reason')
+  ) > 0,
+  'admin team schedule includes consultation briefs'
+);
+select ok(
+  (select public.list_audit_events(50, 0) ->> 'total')::int >= 1,
+  'admin can read the audit log metadata'
+);
+select ok(
+  jsonb_array_length(public.list_audit_events(50, 0) -> 'events') >= 1,
+  'admin audit events array is populated'
+);
+
+-- People and roles.
+select ok(
+  (select public.admin_list_people() -> 'people') @> '[{"email":"rls-test-admin@example.test"}]'::jsonb,
+  'admin can list people with roles'
+);
+select lives_ok(
+  $$select public.admin_set_display_name(
+      'aaaaaaaa-0000-4000-8000-000000000002',
+      'Student B Renamed'
+    )$$,
+  'admin can update a display name'
+);
+select ok(
+  (public.admin_list_people() -> 'people') @> '[{"id":"aaaaaaaa-0000-4000-8000-000000000002","display_name":"Student B Renamed"}]'::jsonb,
+  'display name change persists'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.revoke_role(
+        'aaaaaaaa-0000-4000-8000-000000000006', 'admin'
+      )$$
+  ) like '%last admin%',
+  'the last admin cannot be revoked'
+);
+select lives_ok(
+  $$select public.grant_role(
+      'aaaaaaaa-0000-4000-8000-000000000002', 'coordinator'
+    )$$,
+  'admin can grant an additional role to a student'
+);
+select ok(
+  (public.admin_list_people() -> 'people') @> '[{"id":"aaaaaaaa-0000-4000-8000-000000000002","roles":["coordinator","student"]}]'::jsonb,
+  'student now holds an additive coordinator role'
+);
+select lives_ok(
+  $$select public.revoke_role(
+      'aaaaaaaa-0000-4000-8000-000000000002', 'coordinator'
+    )$$,
+  'admin can revoke an additive role'
+);
+select ok(
+  (public.admin_list_people() -> 'people') @> '[{"id":"aaaaaaaa-0000-4000-8000-000000000002","roles":["student"]}]'::jsonb
+  and not ((public.admin_list_people() -> 'people') @> '[{"id":"aaaaaaaa-0000-4000-8000-000000000002","roles":["coordinator","student"]}]'::jsonb),
+  'revoked role is removed without touching the student role'
+);
+select lives_ok(
+  $$select public.admin_set_tutor_active(
+      'aaaaaaaa-0000-4000-8000-000000000003', false
+    )$$,
+  'admin can deactivate a tutor'
+);
+select ok(
+  pg_temp.audit_exists('tutor.deactivated', 'aaaaaaaa-0000-4000-8000-000000000003'),
+  'tutor deactivation is audited'
+);
+select ok(
+  pg_temp.handoff_exists(
+    'bbbbbbbb-0000-4000-8000-000000000001', 'open', 'admin'
+  ),
+  'tutor deactivation flags future scheduled consultations for cover'
+);
+select ok(
+  exists (
+    select 1 from public.get_cover_queue()
+    where consultation_id = 'bbbbbbbb-0000-4000-8000-000000000001'
+  ),
+  'flagged sessions appear in the operational cover queue'
+);
+select lives_ok(
+  $$select public.admin_set_tutor_active(
+      'aaaaaaaa-0000-4000-8000-000000000003', true
+    )$$,
+  'admin can reactivate a tutor'
+);
+
+-- Scheduling settings stay validated.
+select ok(
+  pg_temp.error_of(
+    $$select public.update_scheduling_settings(
+        'Not/AZone', '08:00', '20:00', array[1,2,3,4,5,6]::smallint[],
+        60, 180, 60, 30, 120, 15
+      )$$
+  ) like '%valid time zone%',
+  'settings RPC rejects an invalid timezone'
+);
+select is(
+  (
+    select (
+      public.update_scheduling_settings(
+        'Australia/Melbourne', '08:00', '20:00', array[1,2,3,4,5,6]::smallint[],
+        60, 180, 60, 30, 120, 15
+      )
+    ).time_zone
+  ),
+  'Australia/Melbourne',
+  'admin can update scheduling settings'
+);
+select ok(
+  pg_temp.audit_exists('settings.updated'),
+  'settings update is audited'
+);
+
+-- Status counts include no_show.
+select is(
+  (select no_show::int from public.consultation_status_counts()),
+  1,
+  'admin status counts include the no_show outcome'
+);
+
+-- Notifications are own-row only and mark-read is scoped to the caller.
+select lives_ok(
+  $$select public.mark_notifications_read()$$,
+  'mark_notifications_read succeeds for the caller'
+);
+select is(
+  (
+    select count(*)::int from public.notifications
+    where user_id = 'aaaaaaaa-0000-4000-8000-000000000006'
+      and read_at is null
+  ),
+  0,
+  'mark_notifications_read clears only the caller''s unread notifications'
+);
+select ok(
+  pg_temp.outbox_count() > 0,
+  'transactional notification outbox rows were written'
+);
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Notification visibility and read state for a recipient
+-- ---------------------------------------------------------------------------
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000004');
+
+select ok(
+  (select count(*)::int from public.notifications) > 0,
+  'tutor B sees notifications addressed to them'
+);
+select is(
+  (
+    select count(*)::int from public.notifications
+    where user_id <> 'aaaaaaaa-0000-4000-8000-000000000004'
+  ),
+  0,
+  'tutor B cannot see notifications addressed to other users'
+);
+select ok(
+  pg_temp.error_of(
+    $$insert into public.notifications (user_id, kind, title, body)
+      values ('aaaaaaaa-0000-4000-8000-000000000004', 'x', 'x', 'x')$$
+  ) like '42501:%',
+  'clients cannot insert notifications directly'
+);
+
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- Anonymous role
 -- ---------------------------------------------------------------------------
 
-reset role;
 set local role anon;
-set local request.jwt.claim.sub = '';
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
 
-select throws_ok(
-  'select count(*) from public.consultations',
-  '42501'::char(5),
-  null::text,
+select ok(
+  pg_temp.error_of($$select public.has_permission('consultation.read.own')$$) like '42501:%',
+  'anon cannot execute has_permission()'
+);
+select ok(
+  pg_temp.error_of($$select public.get_my_access()$$) like '42501:%',
+  'anon cannot execute get_my_access()'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_bookable_tutors()$$
+  ) like '42501:%',
+  'anon cannot list bookable tutors'
+);
+select ok(
+  pg_temp.error_of($$select * from public.consultations$$) like '42501:%',
   'anon cannot read consultations'
 );
 
-select throws_ok(
-  'select id from public.profiles',
-  '42501'::char(5),
-  null::text,
-  'anon cannot read profiles'
-);
-
-select throws_ok(
-  'select public.is_admin()',
-  '42501'::char(5),
-  null::text,
-  'anon cannot execute is_admin()'
-);
-
-select throws_ok(
-  'select count(*) from public.rate_limit_windows',
-  '42501'::char(5),
-  null::text,
-  'anon cannot read the rate-limit table'
-);
-
-select throws_ok(
-  'select * from public.consultation_status_counts()',
-  '42501'::char(5),
-  null::text,
-  'anon cannot execute consultation_status_counts()'
-);
-
-select throws_ok(
-  'select * from public.student_consultation_status_counts()',
-  '42501'::char(5),
-  null::text,
-  'anon cannot execute student_consultation_status_counts()'
-);
-
-select throws_ok(
-  'select * from public.list_student_consultations(20, 0)',
-  '42501'::char(5),
-  null::text,
-  'anon cannot execute list_student_consultations()'
-);
-
-select throws_ok(
-  'select * from public.scheduling_settings',
-  '42501'::char(5),
-  null::text,
-  'anon cannot read scheduling_settings'
-);
-
-select throws_ok(
-  'select * from public.booking_idempotency_keys',
-  '42501'::char(5),
-  null::text,
-  'anon cannot read booking_idempotency_keys'
-);
-
-select throws_ok(
-  'select * from public.get_scheduling_settings()',
-  '42501'::char(5),
-  null::text,
-  'anon cannot execute get_scheduling_settings()'
-);
-
--- ---------------------------------------------------------------------------
--- Postconditions checked as the database owner
--- ---------------------------------------------------------------------------
-
 reset role;
-
-select is(
-  (
-    select status::text
-    from public.consultations
-    where id = 'bbbbbbbb-0000-4000-8000-000000000003'::uuid
-  ),
-  'scheduled',
-  'student B booking is unchanged after the blocked admin update'
-);
 
 select * from finish();
 

@@ -8,7 +8,15 @@ type RateLimitAction =
   | "consultation_create"
   | "consultation_update"
   | "assistant_brief"
-  | "assistant_feedback";
+  | "assistant_feedback"
+  | "leave_request"
+  | "cover_request"
+  | "consultation_outcome"
+  | "assignment"
+  | "availability_update"
+  | "person_manage"
+  | "settings_update"
+  | "notes_write";
 
 /**
  * Consumes one unit of the signed-in user's fixed-window quota through the

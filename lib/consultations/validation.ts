@@ -54,8 +54,8 @@ const timeZoneSchema = z
     error: INVALID_TIME_ZONE_MESSAGE,
   });
 
-const statusSchema = z.enum(["scheduled", "completed", "cancelled"], {
-  error: "Choose a valid consultation status.",
+const cancellationStatusSchema = z.literal("cancelled", {
+  error: "Send status cancelled, or localStart and timeZone.",
 });
 
 export const createConsultationSchema = z
@@ -63,6 +63,7 @@ export const createConsultationSchema = z
     firstName: firstNameSchema,
     lastName: lastNameSchema,
     reason: reasonSchema,
+    tutorId: z.uuid({ error: "Choose a tutor." }),
     localStart: localStartSchema,
     timeZone: timeZoneSchema,
   })
@@ -72,7 +73,7 @@ export const updateConsultationSchema = z
   .object({
     localStart: localStartSchema.optional(),
     timeZone: timeZoneSchema.optional(),
-    status: statusSchema.optional(),
+    status: cancellationStatusSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {
