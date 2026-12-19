@@ -49,7 +49,7 @@ export default async function AuditPage({
     <div className="space-y-7">
       <header className="enter-rise">
         <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
           Administration
         </p>
         <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
@@ -70,7 +70,7 @@ export default async function AuditPage({
         ) : (
           <>
             <div>
-              <Table className="min-w-[820px]">
+              <Table label="Audit log" className="min-w-[820px]">
                 <TableHeader>
                   <TableRow className="border-brand-line/80 bg-brand-sand/45 hover:bg-brand-sand/45">
                     <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">When</TableHead>
@@ -96,7 +96,7 @@ export default async function AuditPage({
                         {event.entity_type}
                         {event.entity_id ? ` · ${event.entity_id.slice(0, 8)}…` : ""}
                       </TableCell>
-                      <TableCell className="max-w-[22rem] px-4 py-3 align-top font-mono text-[0.7rem] leading-relaxed whitespace-normal text-brand-muted">
+                      <TableCell className="max-w-[22rem] px-4 py-3 align-top font-mono text-xs leading-relaxed whitespace-normal text-brand-muted">
                         {Object.keys(event.metadata).length > 0
                           ? JSON.stringify(event.metadata)
                           : "—"}

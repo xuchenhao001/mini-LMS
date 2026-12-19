@@ -51,7 +51,7 @@ export function LocalDateBadge({
       <span className="text-[1.7rem] leading-none font-extrabold tracking-[-0.045em]">
         {day}
       </span>
-      <span className="mt-1 text-[0.68rem] leading-none font-bold tracking-[0.12em] uppercase">
+      <span className="mt-1 text-xs leading-none font-bold tracking-[0.12em] uppercase">
         {month}
       </span>
     </time>

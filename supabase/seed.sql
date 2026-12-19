@@ -263,3 +263,368 @@ values
     now() - interval '8 days',
     '66666666-6666-4666-8666-666666666666'
   );
+
+-- Demo feedback history: nine additional completed consultations so both tutors
+-- clear the five-response privacy threshold and the admin overview has data.
+insert into public.consultations (
+  id,
+  student_id,
+  first_name,
+  last_name,
+  reason,
+  scheduled_at,
+  status,
+  created_at,
+  updated_at,
+  assigned_tutor_id
+)
+values
+  (
+    'f0000001-0000-4000-8000-000000000001',
+    '11111111-1111-4111-8111-111111111111',
+    'Mia',
+    'Chen',
+    'Maths Methods 3/4 — differentiation practice and chain rule questions.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '16 days' + interval '16 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '20 days',
+    now() - interval '16 days',
+    '55555555-5555-4555-8555-555555555555'
+  ),
+  (
+    'f0000002-0000-4000-8000-000000000002',
+    '11111111-1111-4111-8111-111111111111',
+    'Mia',
+    'Chen',
+    'Chemistry 3/4 — stoichiometry and limiting reagents.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '27 days' + interval '17 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '30 days',
+    now() - interval '27 days',
+    '55555555-5555-4555-8555-555555555555'
+  ),
+  (
+    'f0000003-0000-4000-8000-000000000003',
+    '11111111-1111-4111-8111-111111111111',
+    'Mia',
+    'Chen',
+    'English Language — improving analytical vocabulary in essays.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '41 days' + interval '16 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '44 days',
+    now() - interval '41 days',
+    '55555555-5555-4555-8555-555555555555'
+  ),
+  (
+    'f0000004-0000-4000-8000-000000000004',
+    '11111111-1111-4111-8111-111111111111',
+    'Mia',
+    'Chen',
+    'Specialist Maths 3/4 — vectors and kinematics exam questions.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '56 days' + interval '18 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '59 days',
+    now() - interval '56 days',
+    '55555555-5555-4555-8555-555555555555'
+  ),
+  (
+    'f0000005-0000-4000-8000-000000000005',
+    '11111111-1111-4111-8111-111111111111',
+    'Mia',
+    'Chen',
+    'Maths Methods 3/4 — integration by recognition.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '2 days' + interval '17 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '4 days',
+    now() - interval '2 days',
+    '55555555-5555-4555-8555-555555555555'
+  ),
+  (
+    'f0000006-0000-4000-8000-000000000006',
+    '22222222-2222-4222-8222-222222222222',
+    'Leo',
+    'Williams',
+    'UCAT — verbal reasoning inference questions.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '20 days' + interval '15 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '23 days',
+    now() - interval '20 days',
+    '66666666-6666-4666-8666-666666666666'
+  ),
+  (
+    'f0000007-0000-4000-8000-000000000007',
+    '22222222-2222-4222-8222-222222222222',
+    'Leo',
+    'Williams',
+    'Specialist Maths 3/4 — differential equations practice.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '33 days' + interval '16 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '36 days',
+    now() - interval '33 days',
+    '66666666-6666-4666-8666-666666666666'
+  ),
+  (
+    'f0000008-0000-4000-8000-000000000008',
+    '22222222-2222-4222-8222-222222222222',
+    'Leo',
+    'Williams',
+    'Physics 3/4 — electric circuits and problem-solving pace.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '48 days' + interval '17 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '51 days',
+    now() - interval '48 days',
+    '66666666-6666-4666-8666-666666666666'
+  ),
+  (
+    'f0000009-0000-4000-8000-000000000009',
+    '22222222-2222-4222-8222-222222222222',
+    'Leo',
+    'Williams',
+    'UCAT — abstract reasoning pattern strategies.',
+    (date_trunc('day', now() at time zone 'Australia/Melbourne') - interval '64 days' + interval '15 hours') at time zone 'Australia/Melbourne',
+    'completed',
+    now() - interval '67 days',
+    now() - interval '64 days',
+    '66666666-6666-4666-8666-666666666666'
+  );
+
+insert into public.consultation_feedback (
+  id,
+  consultation_id,
+  student_id,
+  tutor_id,
+  outcome,
+  reason_codes,
+  comment,
+  follow_up_requested,
+  created_at,
+  updated_at
+)
+values
+  (
+    'e1000001-0000-4000-8000-000000000001',
+    'f0000001-0000-4000-8000-000000000001',
+    '11111111-1111-4111-8111-111111111111',
+    '55555555-5555-4555-8555-555555555555',
+    'solved',
+    array['clear_explanation', 'practical_steps'],
+    'The worked examples made the method click, and I knew what to practise next.',
+    false,
+    now() - interval '15 days',
+    now() - interval '15 days'
+  ),
+  (
+    'e1000002-0000-4000-8000-000000000002',
+    'f0000002-0000-4000-8000-000000000002',
+    '11111111-1111-4111-8111-111111111111',
+    '55555555-5555-4555-8555-555555555555',
+    'solved',
+    array['answered_questions'],
+    null,
+    false,
+    now() - interval '26 days',
+    now() - interval '26 days'
+  ),
+  (
+    'e1000003-0000-4000-8000-000000000003',
+    'f0000003-0000-4000-8000-000000000003',
+    '11111111-1111-4111-8111-111111111111',
+    '55555555-5555-4555-8555-555555555555',
+    'solved',
+    array['felt_heard', 'practical_steps'],
+    'I felt heard and left with three concrete phrases to use in my next essay.',
+    false,
+    now() - interval '40 days',
+    now() - interval '40 days'
+  ),
+  (
+    'e1000004-0000-4000-8000-000000000004',
+    'f0000004-0000-4000-8000-000000000004',
+    '11111111-1111-4111-8111-111111111111',
+    '55555555-5555-4555-8555-555555555555',
+    'partly',
+    array['next_steps_unclear'],
+    'I understood the first part but was not sure what to try next.',
+    true,
+    now() - interval '55 days',
+    now() - interval '55 days'
+  ),
+  (
+    'e1000005-0000-4000-8000-000000000005',
+    'f0000005-0000-4000-8000-000000000005',
+    '11111111-1111-4111-8111-111111111111',
+    '55555555-5555-4555-8555-555555555555',
+    'not_solved',
+    array['ran_out_of_time'],
+    'We ran out of time before finishing the last topic.',
+    true,
+    now() - interval '1 day',
+    now() - interval '1 day'
+  ),
+  (
+    'e1000006-0000-4000-8000-000000000006',
+    'f0000006-0000-4000-8000-000000000006',
+    '22222222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    'solved',
+    array['clear_explanation'],
+    'Clear walkthrough of how to eliminate wrong answer options.',
+    false,
+    now() - interval '19 days',
+    now() - interval '19 days'
+  ),
+  (
+    'e1000007-0000-4000-8000-000000000007',
+    'f0000007-0000-4000-8000-000000000007',
+    '22222222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    'solved',
+    array['practical_steps'],
+    null,
+    false,
+    now() - interval '32 days',
+    now() - interval '32 days'
+  ),
+  (
+    'e1000008-0000-4000-8000-000000000008',
+    'f0000008-0000-4000-8000-000000000008',
+    '22222222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    'partly',
+    array['still_stuck'],
+    'I can do the first few steps but still get stuck when there are two loops.',
+    false,
+    now() - interval '47 days',
+    now() - interval '47 days'
+  ),
+  (
+    'e1000009-0000-4000-8000-000000000009',
+    'f0000009-0000-4000-8000-000000000009',
+    '22222222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    'not_solved',
+    array['explanation_didnt_click'],
+    'I need another example before the pattern strategy makes sense.',
+    false,
+    now() - interval '63 days',
+    now() - interval '63 days'
+  );
+
+-- Mark the demo feedback invitations as already answered.
+update public.consultation_feedback_invites as i
+set submitted_at = f.created_at
+from public.consultation_feedback as f
+where f.consultation_id = i.consultation_id;
+
+-- Give Leo's existing completed Physics consultation a fifth Sam response.
+insert into public.consultation_feedback (
+  consultation_id,
+  student_id,
+  tutor_id,
+  outcome,
+  reason_codes,
+  comment,
+  follow_up_requested,
+  created_at,
+  updated_at
+)
+select
+  c.id,
+  c.student_id,
+  c.assigned_tutor_id,
+  'solved',
+  array['answered_questions'],
+  'The practice exam review helped me spot my weak topics.',
+  false,
+  now() - interval '7 days',
+  now() - interval '7 days'
+from public.consultations as c
+where c.student_id = '22222222-2222-4222-8222-222222222222'
+  and c.assigned_tutor_id = '66666666-6666-4666-8666-666666666666'
+  and c.status = 'completed'
+  and c.reason like 'Physics 3/4%'
+  and c.reason like '%practice exam%';
+
+update public.consultation_feedback_invites as i
+set submitted_at = now() - interval '7 days'
+from public.consultations as c
+where c.id = i.consultation_id
+  and c.student_id = '22222222-2222-4222-8222-222222222222'
+  and c.assigned_tutor_id = '66666666-6666-4666-8666-666666666666'
+  and c.status = 'completed'
+  and c.reason like 'Physics 3/4%'
+  and c.reason like '%practice exam%';
+
+-- Remove demo invite notifications for responses that are already submitted,
+-- leaving only the genuinely pending Mia prompt in her inbox.
+delete from public.notification_outbox
+where notification_id in (
+  select n.id
+  from public.notifications as n
+  where n.kind = 'consultation.feedback_invite'
+    and (
+      n.consultation_id in (
+        select f.consultation_id
+        from public.consultation_feedback as f
+        where f.id::text like 'e100000%'
+           or f.comment = 'The practice exam review helped me spot my weak topics.'
+      )
+    )
+);
+
+delete from public.notifications as n
+where n.kind = 'consultation.feedback_invite'
+  and (
+    n.consultation_id in (
+      select f.consultation_id
+      from public.consultation_feedback as f
+      where f.id::text like 'e100000%'
+         or f.comment = 'The practice exam review helped me spot my weak topics.'
+    )
+  );
+
+-- One resolved follow-up and one open follow-up for the demo queue.
+insert into public.feedback_follow_ups (
+  feedback_id,
+  status,
+  assignee_id,
+  resolution_code,
+  resolution_note,
+  opened_at,
+  first_contacted_at,
+  closed_at,
+  updated_at
+)
+values
+  (
+    'e1000004-0000-4000-8000-000000000004',
+    'resolved',
+    '44444444-4444-4444-8444-444444444444',
+    'rebooked',
+    'Rebooked a follow-up session to finish the topic.',
+    now() - interval '55 days',
+    now() - interval '55 days' + interval '3 hours',
+    now() - interval '54 days',
+    now() - interval '54 days'
+  ),
+  (
+    'e1000005-0000-4000-8000-000000000005',
+    'open',
+    null,
+    null,
+    null,
+    now() - interval '1 day',
+    null,
+    null,
+    now() - interval '1 day'
+  );
+
+select public.notify_permission_holders(
+  'feedback.triage',
+  'feedback.follow_up_requested',
+  'Student requested feedback follow-up',
+  'A student asked for help after a consultation with Priya Nair. Open the feedback case to follow up.',
+  'f0000005-0000-4000-8000-000000000005',
+  null,
+  '/admin/feedback/e1000005-0000-4000-8000-000000000005'
+);

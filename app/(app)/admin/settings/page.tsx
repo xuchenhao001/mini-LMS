@@ -18,7 +18,7 @@ export default async function SettingsPage() {
     <div className="space-y-7">
       <header className="enter-rise">
         <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
           Administration
         </p>
         <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">

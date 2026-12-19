@@ -16,7 +16,9 @@ type RateLimitAction =
   | "availability_update"
   | "person_manage"
   | "settings_update"
-  | "notes_write";
+  | "notes_write"
+  | "feedback_save"
+  | "feedback_triage";
 
 /**
  * Consumes one unit of the signed-in user's fixed-window quota through the

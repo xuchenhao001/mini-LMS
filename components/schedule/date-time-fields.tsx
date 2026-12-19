@@ -28,7 +28,7 @@ export function DateTimeFields({
   return (
     <fieldset className="space-y-1.5">
       <legend className="text-sm font-bold text-brand-navy">{label}</legend>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
         <div>
           <label
             htmlFor={`${idPrefix}-date`}

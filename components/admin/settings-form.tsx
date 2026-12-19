@@ -137,7 +137,7 @@ export function SettingsForm({ policy }: { policy: SchedulingPolicy }) {
             return (
               <label
                 key={day.value}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ring-1 ring-inset transition-colors ${
+                className={`touch-target inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ring-1 ring-inset transition-colors ${
                   checked
                     ? "bg-brand-sky-soft text-brand-navy ring-brand-blue/30"
                     : "bg-white text-brand-muted ring-brand-line"

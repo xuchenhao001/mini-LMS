@@ -15,6 +15,7 @@ import {
   Loader2,
   LogOut,
   Menu,
+  MessageSquareText,
   ScrollText,
   Settings,
   UserCog,
@@ -120,6 +121,14 @@ function getNavSections(
       isActive: (pathname) => pathname.startsWith("/tutor/leave"),
     });
   }
+  if (hasPermission(permissions, PERMISSIONS.feedbackReadTutorSummary)) {
+    tutorItems.push({
+      href: "/tutor/feedback",
+      label: "Student feedback",
+      icon: MessageSquareText,
+      isActive: (pathname) => pathname.startsWith("/tutor/feedback"),
+    });
+  }
   if (tutorItems.length > 0) {
     sections.push({ label: "Tutor", items: tutorItems });
   }
@@ -160,6 +169,19 @@ function getNavSections(
       label: "All consultations",
       icon: Users,
       isActive: (pathname) => pathname === "/admin",
+    });
+  }
+  if (
+    hasAnyPermission(permissions, [
+      PERMISSIONS.feedbackTriage,
+      PERMISSIONS.feedbackAnalyticsRead,
+    ])
+  ) {
+    operationsItems.push({
+      href: "/admin/feedback",
+      label: "Student feedback",
+      icon: MessageSquareText,
+      isActive: (pathname) => pathname.startsWith("/admin/feedback"),
     });
   }
   if (operationsItems.length > 0) {
@@ -252,7 +274,7 @@ function SidebarContent({
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "group flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none",
+          "touch-target group flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none",
           active
             ? "bg-brand-navy text-white shadow-[0_12px_28px_-18px_rgba(12,49,102,0.9)]"
             : "text-brand-muted hover:bg-brand-sand/80 hover:text-brand-navy",
@@ -263,19 +285,19 @@ function SidebarContent({
           className={cn(
             "size-[1.15rem] shrink-0 transition-colors",
             active
-              ? "text-brand-lime"
+              ? "text-brand-sky"
               : "text-brand-muted/80 group-hover:text-brand-navy",
           )}
         />
         <span>{item.label}</span>
         {item.badge && item.badge > 0 ? (
-          <span className="ml-auto rounded-full bg-brand-lime px-2 py-0.5 text-[0.68rem] font-extrabold text-brand-navy">
+          <span className="ml-auto rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs leading-none font-extrabold text-brand-navy">
             {item.badge > 99 ? "99+" : item.badge}
           </span>
         ) : active ? (
           <span
             aria-hidden="true"
-            className="ml-auto size-1.5 rounded-full bg-brand-lime"
+            className="ml-auto size-1.5 rounded-full bg-brand-sky"
           />
         ) : null}
       </Link>
@@ -291,7 +313,7 @@ function SidebarContent({
       <nav aria-label="Main navigation" className="mt-6 flex-1 space-y-4 overflow-y-auto">
         {sections.map((section) => (
           <div key={section.label}>
-            <p className="px-4 pb-1.5 text-[0.68rem] font-bold tracking-[0.14em] text-brand-muted uppercase">
+            <p className="px-4 pb-1.5 text-xs font-bold tracking-[0.14em] text-brand-muted uppercase">
               {section.label}
             </p>
             <div className="space-y-1">{section.items.map(renderLink)}</div>
@@ -303,13 +325,24 @@ function SidebarContent({
         <div className="flex items-center gap-3">
           <span
             aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-navy text-sm font-extrabold text-brand-lime"
+            className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-navy text-sm font-extrabold text-white"
           >
             {initial}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-brand-navy" title={email ?? "Signed in"}>
-              {email ?? "Signed in"}
+            <p
+              className="text-sm leading-snug font-bold [overflow-wrap:anywhere] text-brand-navy"
+              title={email ?? "Signed in"}
+            >
+              {email ? (
+                <>
+                  {email.split("@")[0]}@
+                  <wbr />
+                  {email.split("@").slice(1).join("@")}
+                </>
+              ) : (
+                "Signed in"
+              )}
             </p>
             <span className="mt-1 flex flex-wrap gap-1">
               {roles.length > 0 ? (
@@ -317,9 +350,9 @@ function SidebarContent({
                   <span
                     key={role}
                     className={cn(
-                      "inline-flex items-center rounded-full px-2 py-0.5 text-[0.68rem] leading-none font-bold",
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-xs leading-none font-bold",
                       role === "admin" || role === "coordinator"
-                        ? "bg-brand-navy text-brand-lime"
+                        ? "bg-brand-navy text-white"
                         : "bg-white text-brand-navy ring-1 ring-brand-navy/10",
                     )}
                   >
@@ -327,7 +360,7 @@ function SidebarContent({
                   </span>
                 ))
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-[0.68rem] leading-none font-bold text-brand-navy ring-1 ring-brand-navy/10">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-0.5 text-xs leading-none font-bold text-brand-navy ring-1 ring-brand-navy/10">
                   Member
                 </span>
               )}

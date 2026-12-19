@@ -6,8 +6,10 @@ import {
   buildCalendarRange,
   dateAndTimeToInstant,
   formatCalendarTime,
+  formatCalendarTimeOfDay,
+  formatCalendarTimeRange,
+  formatCalendarTimeWindow,
   formatCalendarTitle,
-  instantToDateAndTime,
   isoWeekdayOfDate,
   parseCalendarDate,
   shiftCalendarPeriod,
@@ -83,9 +85,7 @@ describe("calendar ranges in organisation timezone", () => {
     expect(range.days).toHaveLength(7);
   });
 
-  it("converts between instants and local date/time fields safely", () => {
-    const local = instantToDateAndTime("2030-06-14T23:30:00.000Z", MELBOURNE);
-    expect(local).toEqual({ date: "2030-06-15", time: "09:30" });
+  it("converts local date/time fields to instants safely", () => {
     expect(dateAndTimeToInstant("2030-06-15", "09:30", MELBOURNE)).toEqual({
       ok: true,
       iso: "2030-06-14T23:30:00.000Z",
@@ -100,5 +100,46 @@ describe("calendar ranges in organisation timezone", () => {
       message: "Choose a valid date.",
     });
     expect(formatCalendarTime("2030-06-14T23:30:00.000Z", MELBOURNE)).toMatch(/9:30/);
+  });
+
+  it("formats compact 12-hour ranges without repeating a shared meridiem", () => {
+    // 5:00 pm–6:00 pm Melbourne (AEST, UTC+10).
+    expect(
+      formatCalendarTimeRange(
+        "2030-06-15T07:00:00.000Z",
+        "2030-06-15T08:00:00.000Z",
+        MELBOURNE,
+      ),
+    ).toBe("5:00–6:00\u00a0pm");
+    // 11:30 am–1:00 pm crosses midday, so both markers stay.
+    expect(
+      formatCalendarTimeRange(
+        "2030-06-15T01:30:00.000Z",
+        "2030-06-15T03:00:00.000Z",
+        MELBOURNE,
+      ),
+    ).toBe("11:30\u00a0am–1:00\u00a0pm");
+    // In AEDT (UTC+11) the same UTC evening is the following Melbourne morning.
+    expect(
+      formatCalendarTimeRange(
+        "2030-10-06T15:30:00.000Z",
+        "2030-10-06T16:30:00.000Z",
+        MELBOURNE,
+      ),
+    ).toBe("2:30–3:30\u00a0am");
+  });
+
+  it("formats local availability windows in the same 12-hour style", () => {
+    expect(formatCalendarTimeOfDay("00:00")).toBe("12:00 am");
+    expect(formatCalendarTimeOfDay("12:00")).toBe("12:00 pm");
+    expect(formatCalendarTimeOfDay("08:00")).toBe("8:00 am");
+    expect(formatCalendarTimeWindow("08:00", "20:00")).toBe(
+      "8:00\u00a0am–8:00\u00a0pm",
+    );
+    expect(formatCalendarTimeWindow("09:00", "12:00")).toBe(
+      "9:00\u00a0am–12:00\u00a0pm",
+    );
+    // Malformed values are left untouched rather than rendering "Invalid Date".
+    expect(formatCalendarTimeOfDay("bad")).toBe("bad");
   });
 });

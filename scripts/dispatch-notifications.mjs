@@ -23,6 +23,28 @@ const supabase = createClient(url, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+// Enqueue the single 3-day feedback reminder for pending invites before
+// dispatching. The RPC is idempotent (it stamps reminded_at) and only callable
+// by the service role. A failure here should not block other notifications.
+const reminders = await supabase.rpc("enqueue_feedback_reminders");
+if (reminders.error) {
+  console.error("Could not enqueue feedback reminders:", reminders.error.message);
+} else if (reminders.data) {
+  console.log(`Feedback reminders enqueued: ${reminders.data}.`);
+}
+
+const siteOrigin = (
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  process.env.APP_URL ??
+  "http://localhost:3000"
+).replace(/\/+$/, "");
+
+function withLink(body, href) {
+  if (!href || typeof href !== "string") return body;
+  const path = href.startsWith("/") ? href : `/${href}`;
+  return `${body}\n\n${siteOrigin}${path}`;
+}
+
 const { data: rows, error } = await supabase
   .from("notification_outbox")
   .select("*")
@@ -41,6 +63,7 @@ let deferred = 0;
 
 for (const row of rows ?? []) {
   const payload = row.payload ?? {};
+  const bodyText = withLink(payload.body ?? "", payload.href);
   let deliveryError = null;
 
   try {
@@ -58,7 +81,7 @@ for (const row of rows ?? []) {
           from,
           to: [row.recipient_email],
           subject: payload.title ?? "Contour Learning Hub notification",
-          text: payload.body ?? "",
+          text: bodyText,
         }),
       });
       if (!response.ok) {
@@ -66,7 +89,7 @@ for (const row of rows ?? []) {
       }
     } else {
       console.log(
-        `[notification] ${row.recipient_email ?? row.recipient_user_id}: ${payload.title ?? ""} — ${payload.body ?? ""}`,
+        `[notification] ${row.recipient_email ?? row.recipient_user_id}: ${payload.title ?? ""} — ${bodyText}`,
       );
     }
   } catch (error) {

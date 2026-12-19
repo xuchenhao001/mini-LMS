@@ -22,7 +22,7 @@ import type { SchedulingPolicy } from "@/lib/scheduling/policy";
 
 const STATUS_STYLES: Record<string, string> = {
   requested: "bg-amber-50 text-amber-800 ring-amber-200",
-  approved: "bg-brand-lime/70 text-brand-navy ring-brand-navy/10",
+  approved: "bg-brand-sky-soft text-brand-navy ring-brand-blue/20",
   declined: "bg-brand-sand text-status-cancelled ring-status-cancelled-ring/40",
   cancelled: "bg-brand-sand text-brand-muted ring-brand-line",
 };
@@ -131,7 +131,7 @@ export function AdminLeaveManager({
                   <div>
                     <h3 className="text-base font-extrabold text-brand-navy">
                       {leave.tutor_name}{" "}
-                      <span className="text-sm font-semibold text-brand-muted">
+                      <span className="text-sm font-semibold break-all text-brand-muted">
                         · {leave.tutor_email ?? "no email"}
                       </span>
                     </h3>
@@ -295,7 +295,7 @@ export function AdminLeaveManager({
                     {leave.kind}
                   </p>
                   {leave.reviewed_by_email ? (
-                    <p className="mt-1 text-[0.7rem] text-brand-muted">
+                    <p className="mt-1 text-xs break-all text-brand-muted">
                       Reviewed by {leave.reviewed_by_email}
                     </p>
                   ) : null}

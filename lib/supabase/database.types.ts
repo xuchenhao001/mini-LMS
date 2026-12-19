@@ -92,6 +92,138 @@ export type Database = {
           },
         ];
       };
+      consultation_feedback: {
+        Row: {
+          comment: string | null;
+          consultation_id: string;
+          created_at: string;
+          flag_reason: string | null;
+          flagged_at: string | null;
+          flagged_by: string | null;
+          follow_up_requested: boolean;
+          id: string;
+          outcome: Database["public"]["Enums"]["feedback_outcome"];
+          reason_codes: string[];
+          student_id: string;
+          tutor_id: string | null;
+          updated_at: string;
+          void_reason: string | null;
+          voided_at: string | null;
+          voided_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment?: string | null;
+          consultation_id: string;
+          created_at?: string;
+          flag_reason?: string | null;
+          flagged_at?: string | null;
+          flagged_by?: string | null;
+          follow_up_requested?: boolean;
+          id?: string;
+          outcome: Database["public"]["Enums"]["feedback_outcome"];
+          reason_codes?: string[];
+          student_id: string;
+          tutor_id?: string | null;
+          updated_at?: string;
+          void_reason?: string | null;
+          voided_at?: string | null;
+          voided_by?: string | null;
+        };
+        Update: {
+          comment?: string | null;
+          consultation_id?: string;
+          created_at?: string;
+          flag_reason?: string | null;
+          flagged_at?: string | null;
+          flagged_by?: string | null;
+          follow_up_requested?: boolean;
+          id?: string;
+          outcome?: Database["public"]["Enums"]["feedback_outcome"];
+          reason_codes?: string[];
+          student_id?: string;
+          tutor_id?: string | null;
+          updated_at?: string;
+          void_reason?: string | null;
+          voided_at?: string | null;
+          voided_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "consultation_feedback_consultation_id_fkey";
+            columns: ["consultation_id"];
+            isOneToOne: true;
+            referencedRelation: "consultations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "consultation_feedback_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "consultation_feedback_tutor_id_fkey";
+            columns: ["tutor_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      consultation_feedback_invites: {
+        Row: {
+          available_at: string;
+          consultation_id: string;
+          created_at: string;
+          dismissed_at: string | null;
+          expires_at: string;
+          reminded_at: string | null;
+          reminder_due_at: string;
+          student_id: string;
+          submitted_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          available_at: string;
+          consultation_id: string;
+          created_at?: string;
+          dismissed_at?: string | null;
+          expires_at: string;
+          reminded_at?: string | null;
+          reminder_due_at: string;
+          student_id: string;
+          submitted_at?: string | null;
+        };
+        Update: {
+          available_at?: string;
+          consultation_id?: string;
+          created_at?: string;
+          dismissed_at?: string | null;
+          expires_at?: string;
+          reminded_at?: string | null;
+          reminder_due_at?: string;
+          student_id?: string;
+          submitted_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "consultation_feedback_invites_consultation_id_fkey";
+            columns: ["consultation_id"];
+            isOneToOne: true;
+            referencedRelation: "consultations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "consultation_feedback_invites_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       consultation_handoffs: {
         Row: {
           consultation_id: string;
@@ -250,6 +382,91 @@ export type Database = {
           },
         ];
       };
+      feedback_follow_up_notes: {
+        Row: {
+          author_id: string | null;
+          body: string;
+          created_at: string;
+          feedback_id: string;
+          id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          body: string;
+          created_at?: string;
+          feedback_id: string;
+          id?: string;
+        };
+        Update: {
+          author_id?: string | null;
+          body?: string;
+          created_at?: string;
+          feedback_id?: string;
+          id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "feedback_follow_up_notes_feedback_id_fkey";
+            columns: ["feedback_id"];
+            isOneToOne: false;
+            referencedRelation: "feedback_follow_ups";
+            referencedColumns: ["feedback_id"];
+          },
+        ];
+      };
+      feedback_follow_ups: {
+        Row: {
+          assignee_id: string | null;
+          closed_at: string | null;
+          feedback_id: string;
+          first_contacted_at: string | null;
+          opened_at: string;
+          resolution_code: Database["public"]["Enums"]["feedback_resolution_code"] | null;
+          resolution_note: string | null;
+          status: Database["public"]["Enums"]["feedback_follow_up_status"];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignee_id?: string | null;
+          closed_at?: string | null;
+          feedback_id: string;
+          first_contacted_at?: string | null;
+          opened_at?: string;
+          resolution_code?: Database["public"]["Enums"]["feedback_resolution_code"] | null;
+          resolution_note?: string | null;
+          status?: Database["public"]["Enums"]["feedback_follow_up_status"];
+          updated_at?: string;
+        };
+        Update: {
+          assignee_id?: string | null;
+          closed_at?: string | null;
+          feedback_id?: string;
+          first_contacted_at?: string | null;
+          opened_at?: string;
+          resolution_code?: Database["public"]["Enums"]["feedback_resolution_code"] | null;
+          resolution_note?: string | null;
+          status?: Database["public"]["Enums"]["feedback_follow_up_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "feedback_follow_ups_assignee_id_fkey";
+            columns: ["assignee_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "feedback_follow_ups_feedback_id_fkey";
+            columns: ["feedback_id"];
+            isOneToOne: true;
+            referencedRelation: "consultation_feedback";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       knowledge_chunks: {
         Row: {
           chunk_index: number;
@@ -382,6 +599,7 @@ export type Database = {
           body: string;
           consultation_id: string | null;
           created_at: string;
+          href: string | null;
           id: string;
           kind: string;
           read_at: string | null;
@@ -393,6 +611,7 @@ export type Database = {
           body: string;
           consultation_id?: string | null;
           created_at?: string;
+          href?: string | null;
           id?: string;
           kind: string;
           read_at?: string | null;
@@ -403,6 +622,7 @@ export type Database = {
           body?: string;
           consultation_id?: string | null;
           created_at?: string;
+          href?: string | null;
           id?: string;
           kind?: string;
           read_at?: string | null;
@@ -743,6 +963,10 @@ export type Database = {
         Args: { p_body: string; p_consultation_id: string };
         Returns: string;
       };
+      add_feedback_follow_up_note: {
+        Args: { p_body: string; p_feedback_id: string };
+        Returns: Json;
+      };
       admin_create_tutor_leave: {
         Args: {
           p_ends_at: string;
@@ -799,6 +1023,12 @@ export type Database = {
         }[];
       };
       consume_rate_limit: { Args: { p_action: string }; Returns: boolean };
+      dismiss_my_feedback_invite: { Args: { p_consultation_id: string }; Returns: boolean };
+      enqueue_feedback_reminders: { Args: Record<PropertyKey, never>; Returns: number };
+      feedback_reason_codes_valid: {
+        Args: { p_codes: string[]; p_outcome: Database["public"]["Enums"]["feedback_outcome"] };
+        Returns: boolean;
+      };
       flag_tutor_future_sessions: { Args: { p_note: string; p_tutor_id: string }; Returns: number };
       get_cover_queue: {
         Args: Record<PropertyKey, never>;
@@ -817,6 +1047,8 @@ export type Database = {
           time_zone: string;
         }[];
       };
+      get_feedback_analytics: { Args: { p_days?: number; p_tutor_id?: string }; Returns: Json };
+      get_feedback_case: { Args: { p_feedback_id: string }; Returns: Json };
       get_idempotent_booking: {
         Args: { p_key: string };
         Returns: {
@@ -844,6 +1076,9 @@ export type Database = {
       };
       get_my_access: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_availability: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_feedback_page: { Args: { p_consultation_id: string }; Returns: Json };
+      get_my_feedback_state: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_feedback_summary: { Args: { p_days?: number }; Returns: Json };
       get_reassignment_candidates: {
         Args: { p_consultation_id: string };
         Returns: {
@@ -886,6 +1121,16 @@ export type Database = {
       is_active_tutor: { Args: { p_user_id: string }; Returns: boolean };
       list_audit_events: { Args: { p_limit?: number; p_offset?: number }; Returns: Json };
       list_bookable_tutors: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_feedback_responses: {
+        Args: {
+          p_days?: number;
+          p_limit?: number;
+          p_offset?: number;
+          p_tutor_id?: string;
+          p_view?: string;
+        };
+        Returns: Json;
+      };
       list_leave_requests: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -950,11 +1195,16 @@ export type Database = {
         }[];
       };
       mark_notifications_read: { Args: Record<PropertyKey, never>; Returns: number };
+      notify_feedback_follow_up_requested: {
+        Args: { p_consultation_id: string; p_feedback_id: string; p_tutor_id: string };
+        Returns: undefined;
+      };
       notify_permission_holders: {
         Args: {
           p_body: string;
           p_consultation_id?: string;
           p_exclude_user?: string;
+          p_href?: string;
           p_kind: string;
           p_permission: string;
           p_title: string;
@@ -965,6 +1215,7 @@ export type Database = {
         Args: {
           p_body: string;
           p_consultation_id?: string;
+          p_href?: string;
           p_kind: string;
           p_title: string;
           p_user_id: string;
@@ -1066,8 +1317,19 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      reveal_feedback_student: { Args: { p_feedback_id: string; p_reason: string }; Returns: Json };
       review_tutor_leave: { Args: { p_decision: string; p_leave_id: string }; Returns: undefined };
       revoke_role: { Args: { p_role_code: string; p_user_id: string }; Returns: undefined };
+      save_consultation_feedback: {
+        Args: {
+          p_comment?: string;
+          p_consultation_id: string;
+          p_follow_up_requested?: boolean;
+          p_outcome: Database["public"]["Enums"]["feedback_outcome"];
+          p_reason_codes?: string[];
+        };
+        Returns: Json;
+      };
       search_knowledge_chunks: {
         Args: { p_limit?: number; p_query: string };
         Returns: {
@@ -1082,6 +1344,10 @@ export type Database = {
           topic: string;
           url: string;
         }[];
+      };
+      set_feedback_flag: {
+        Args: { p_feedback_id: string; p_flagged: boolean; p_reason?: string };
+        Returns: undefined;
       };
       student_consultation_status_counts: {
         Args: Record<PropertyKey, never>;
@@ -1105,6 +1371,15 @@ export type Database = {
           p_tutor_id: string;
         };
         Returns: boolean;
+      };
+      update_feedback_follow_up: {
+        Args: {
+          p_action: string;
+          p_feedback_id: string;
+          p_resolution_code?: Database["public"]["Enums"]["feedback_resolution_code"];
+          p_resolution_note?: string;
+        };
+        Returns: Json;
       };
       update_scheduling_settings: {
         Args: {
@@ -1139,6 +1414,10 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      void_consultation_feedback: {
+        Args: { p_feedback_id: string; p_reason: string };
+        Returns: undefined;
+      };
       write_audit_event: {
         Args: { p_action: string; p_entity_id: string; p_entity_type: string; p_metadata?: Json };
         Returns: undefined;
@@ -1146,6 +1425,14 @@ export type Database = {
     };
     Enums: {
       consultation_status: "scheduled" | "completed" | "cancelled" | "no_show";
+      feedback_follow_up_status: "open" | "contacted" | "resolved" | "closed";
+      feedback_outcome: "solved" | "partly" | "not_solved";
+      feedback_resolution_code:
+        | "rebooked"
+        | "answered_by_email"
+        | "referred"
+        | "no_response"
+        | "other";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -1262,6 +1549,15 @@ export const Constants = {
   public: {
     Enums: {
       consultation_status: ["scheduled", "completed", "cancelled", "no_show"],
+      feedback_follow_up_status: ["open", "contacted", "resolved", "closed"],
+      feedback_outcome: ["solved", "partly", "not_solved"],
+      feedback_resolution_code: [
+        "rebooked",
+        "answered_by_email",
+        "referred",
+        "no_response",
+        "other",
+      ],
     },
   },
 } as const;

@@ -161,9 +161,9 @@ export function TutorScheduleView({
           if (!open) closeDialog();
         }}
       >
-        <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto rounded-[1.75rem] bg-white p-6 ring-brand-navy/10 sm:max-w-xl">
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-[1.75rem] bg-white p-0 ring-brand-navy/10 sm:max-w-xl">
           {selected ? (
-            <>
+            <div data-dialog-scroll className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
               <DialogHeader className="gap-2 text-left">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <DialogTitle className="text-xl font-extrabold tracking-[-0.02em] text-brand-navy">
@@ -373,7 +373,7 @@ export function TutorScheduleView({
                   Close
                 </Button>
               </DialogFooter>
-            </>
+            </div>
           ) : null}
         </DialogContent>
       </Dialog>

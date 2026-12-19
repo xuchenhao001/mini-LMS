@@ -132,7 +132,7 @@ export function TeamScheduleView({
               id="team-tutor-filter"
               name="tutor"
               defaultValue={tutorFilter ?? ""}
-              className="mt-1 h-10 rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy"
+              className="mt-1 h-10 max-w-full rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy"
             >
               <option value="">All tutors (including unassigned)</option>
               {tutors.map((tutor) => (
@@ -171,9 +171,9 @@ export function TeamScheduleView({
           if (!open) closeDialog();
         }}
       >
-        <DialogContent className="max-h-[90vh] gap-5 overflow-y-auto rounded-[1.75rem] bg-white p-6 ring-brand-navy/10 sm:max-w-xl">
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden rounded-[1.75rem] bg-white p-0 ring-brand-navy/10 sm:max-w-xl">
           {selected ? (
-            <>
+            <div data-dialog-scroll className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
               <DialogHeader className="gap-2 text-left">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <DialogTitle className="text-xl font-extrabold tracking-[-0.02em] text-brand-navy">
@@ -310,7 +310,7 @@ export function TeamScheduleView({
                   Close
                 </Button>
               </DialogFooter>
-            </>
+            </div>
           ) : null}
         </DialogContent>
       </Dialog>
