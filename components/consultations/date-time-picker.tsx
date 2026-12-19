@@ -11,6 +11,11 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  type AvailabilityWindow,
+  getTutorAvailableTimeSlots,
+  isTutorCalendarDateSelectable,
+} from "@/lib/scheduling/availability";
+import {
   type SchedulingPolicy,
   validateBookingSchedule,
 } from "@/lib/scheduling/policy";
@@ -35,6 +40,8 @@ type DateTimePickerProps = {
   value: string;
   onChange: (localStart: string) => void;
   policy: SchedulingPolicy;
+  /** When supplied, available dates and times are narrowed to this tutor's windows. */
+  availability?: AvailabilityWindow;
   disabled?: boolean;
   "aria-invalid"?: boolean;
   "aria-describedby"?: string;
@@ -67,6 +74,7 @@ export function DateTimePicker({
   value,
   onChange,
   policy,
+  availability,
   disabled = false,
   "aria-invalid": ariaInvalid,
   "aria-describedby": ariaDescribedBy,
@@ -87,9 +95,11 @@ export function DateTimePicker({
   const slots = useMemo(
     () =>
       selectedDateString
-        ? getAvailableTimeSlots(selectedDateString, policy, now)
+        ? availability
+          ? getTutorAvailableTimeSlots(selectedDateString, policy, availability, now)
+          : getAvailableTimeSlots(selectedDateString, policy, now)
         : [],
-    [selectedDateString, policy, now],
+    [selectedDateString, policy, availability, now],
   );
   const selectedTime = value ? value.slice(11, 16) : "";
   const abbreviatedZone = getTimeZoneAbbreviation(
@@ -169,7 +179,11 @@ export function DateTimePicker({
             selected={selectedDate}
             defaultMonth={defaultMonth}
             onSelect={handleDateSelect}
-            disabled={(date) => !isCalendarDateSelectable(date, policy, now)}
+            disabled={(date) =>
+              availability
+                ? !isTutorCalendarDateSelectable(date, policy, availability, now)
+                : !isCalendarDateSelectable(date, policy, now)
+            }
             className="bg-transparent p-1 [--cell-size:--spacing(9)]"
           />
         </div>

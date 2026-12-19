@@ -1,24 +1,31 @@
-import { Ban, CalendarClock, CircleCheck } from "lucide-react";
+import { Ban, CalendarClock, CircleCheck, CircleSlash } from "lucide-react";
 
-import { CONSULTATION_STATUS_LABELS } from "@/lib/consultations/presentation";
 import type { ConsultationStatus } from "@/lib/consultations/types";
 import { cn } from "@/lib/utils";
 
 const STATUS_STYLES: Record<
   ConsultationStatus,
-  { className: string; icon: typeof CalendarClock }
+  { label: string; className: string; icon: typeof CalendarClock }
 > = {
   scheduled: {
+    label: "Scheduled",
     className: "bg-brand-sky-soft text-brand-navy ring-brand-blue/20",
     icon: CalendarClock,
   },
   completed: {
+    label: "Completed",
     className: "bg-brand-lime/70 text-brand-navy ring-brand-navy/10",
     icon: CircleCheck,
   },
   cancelled: {
+    label: "Cancelled",
     className: "bg-brand-sand text-status-cancelled ring-status-cancelled-ring/60",
     icon: Ban,
+  },
+  no_show: {
+    label: "No show",
+    className: "bg-brand-sand text-brand-navy ring-brand-navy/15",
+    icon: CircleSlash,
   },
 };
 
@@ -42,7 +49,7 @@ export function StatusBadge({
       )}
     >
       <Icon className="size-3.5" strokeWidth={2.3} aria-hidden="true" />
-      {CONSULTATION_STATUS_LABELS[status]}
+      {style.label}
     </span>
   );
 }

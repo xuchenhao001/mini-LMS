@@ -15,6 +15,7 @@ import {
 
 const LOCAL_START = "2030-06-15T09:30";
 const TIME_ZONE = "Australia/Melbourne";
+const TUTOR_ID = "55555555-5555-4555-8555-555555555555";
 
 describe("createConsultationSchema", () => {
   it("trims text fields and keeps wall-clock start plus IANA timezone", () => {
@@ -22,6 +23,7 @@ describe("createConsultationSchema", () => {
       firstName: "  Mia  ",
       lastName: " Chen ",
       reason: "  Maths Methods 1/2 — calculus.  ",
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
     });
@@ -32,6 +34,7 @@ describe("createConsultationSchema", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Maths Methods 1/2 — calculus.",
+        tutorId: TUTOR_ID,
         localStart: LOCAL_START,
         timeZone: TIME_ZONE,
       });
@@ -47,6 +50,7 @@ describe("createConsultationSchema", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
       [field]: value,
@@ -63,6 +67,7 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(81),
       lastName: "b".repeat(81),
       reason: "c".repeat(1001),
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
     });
@@ -86,6 +91,7 @@ describe("createConsultationSchema", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
+      tutorId: TUTOR_ID,
       localStart,
       timeZone: TIME_ZONE,
     });
@@ -105,6 +111,7 @@ describe("createConsultationSchema", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Calculus",
+        tutorId: TUTOR_ID,
         localStart,
         timeZone: TIME_ZONE,
       });
@@ -119,6 +126,7 @@ describe("createConsultationSchema", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Calculus",
+        tutorId: TUTOR_ID,
         localStart: LOCAL_START,
         timeZone,
       });
@@ -137,6 +145,7 @@ describe("createConsultationSchema", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
+      tutorId: TUTOR_ID,
       localStart: "1900-01-01T00:00",
       timeZone: "UTC",
     });
@@ -152,6 +161,7 @@ describe("createConsultationSchema", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Calculus",
+        tutorId: TUTOR_ID,
         localStart,
         timeZone,
       });
@@ -165,6 +175,7 @@ describe("createConsultationSchema", () => {
       lastName: "Chen",
       reason: "Calculus",
       scheduledAt: "2030-06-15T10:30:00.000Z",
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
       student_id: "22222222-2222-4222-8222-222222222222",
@@ -179,6 +190,7 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(80),
       lastName: "b".repeat(80),
       reason: "c".repeat(1000),
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
     });
@@ -188,6 +200,7 @@ describe("createConsultationSchema", () => {
       firstName: "a".repeat(81),
       lastName: "b".repeat(81),
       reason: "c".repeat(1001),
+      tutorId: TUTOR_ID,
       localStart: LOCAL_START,
       timeZone: TIME_ZONE,
     });
@@ -205,6 +218,7 @@ describe("createConsultationSchema", () => {
       firstName: 123,
       lastName: null,
       reason: ["not", "a", "string"],
+      tutorId: TUTOR_ID,
       localStart: { value: LOCAL_START },
       timeZone: { zone: TIME_ZONE },
     });
@@ -240,18 +254,23 @@ describe("updateConsultationSchema", () => {
     }
   });
 
-  it.each(["scheduled", "completed", "cancelled"])(
-    "accepts the %s status on its own",
+  it("accepts only the cancelled status on its own", () => {
+    const result = updateConsultationSchema.safeParse({ status: "cancelled" });
+    expect(result.success).toBe(true);
+  });
+
+  it.each(["scheduled", "completed", "no_show", "archived"])(
+    "rejects the unsupported status %s",
     (status) => {
       const result = updateConsultationSchema.safeParse({ status });
-      expect(result.success).toBe(true);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(zodFieldErrors(result.error).status?.[0]).toBe(
+          "Send status cancelled, or localStart and timeZone.",
+        );
+      }
     },
   );
-
-  it("rejects an unknown status", () => {
-    const result = updateConsultationSchema.safeParse({ status: "archived" });
-    expect(result.success).toBe(false);
-  });
 
   it("rejects a payload with both schedule fields and status", () => {
     const result = updateConsultationSchema.safeParse({

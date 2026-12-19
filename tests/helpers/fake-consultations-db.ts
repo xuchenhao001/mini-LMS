@@ -246,18 +246,31 @@ export function createFakeConsultationsDb(initialRows: Consultation[] = []) {
 
         const payload = this.payload ?? {};
         const timestamp = new Date().toISOString();
+        const scheduledAt = payload.scheduled_at as string;
+        const duration =
+          (payload.duration_minutes as number | undefined) ?? 60;
+        const endsAt =
+          (payload.ends_at as string | undefined) ??
+          new Date(Date.parse(scheduledAt) + duration * 60_000).toISOString();
+        const assignedTutorId =
+          (payload.assigned_tutor_id as string | null | undefined) ?? null;
         const row: Consultation = {
           id: (payload.id as string | undefined) ?? randomUUID(),
           student_id: payload.student_id as string,
           first_name: payload.first_name as string,
           last_name: payload.last_name as string,
           reason: payload.reason as string,
-          scheduled_at: payload.scheduled_at as string,
+          scheduled_at: scheduledAt,
+          ends_at: endsAt,
           time_zone:
             (payload.time_zone as string | undefined) ?? "Australia/Melbourne",
-          duration_minutes:
-            (payload.duration_minutes as number | undefined) ?? 60,
+          duration_minutes: duration,
           status: (payload.status as ConsultationStatus | undefined) ?? "scheduled",
+          assigned_tutor_id: assignedTutorId,
+          assigned_at:
+            assignedTutorId === null
+              ? null
+              : ((payload.assigned_at as string | undefined) ?? timestamp),
           created_at: (payload.created_at as string | undefined) ?? timestamp,
           updated_at: (payload.updated_at as string | undefined) ?? timestamp,
         };

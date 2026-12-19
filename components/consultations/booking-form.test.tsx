@@ -3,7 +3,29 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BookingForm } from "@/components/consultations/booking-form";
+import type { BookingTutor } from "@/lib/operations/types";
 import { DEFAULT_SCHEDULING_POLICY } from "@/lib/scheduling/policy";
+
+const TUTOR_ID = "55555555-5555-4555-8555-555555555555";
+const TUTORS: BookingTutor[] = [
+  {
+    id: TUTOR_ID,
+    display_name: "Priya Nair",
+    rules: [1, 2, 3, 4, 5, 6].map((weekday) => ({
+      weekday,
+      start_local: "08:00",
+      end_local: "20:00",
+    })),
+    time_off: [],
+    busy: [],
+  },
+];
+
+function selectTutor() {
+  fireEvent.change(screen.getByLabelText("Tutor"), {
+    target: { value: TUTOR_ID },
+  });
+}
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
@@ -70,9 +92,11 @@ describe("BookingForm", () => {
         defaultFirstName="Mia"
         defaultLastName="Chen"
         policy={DEFAULT_SCHEDULING_POLICY}
+        tutors={TUTORS}
       />,
     );
 
+    selectTutor();
     fireEvent.click(screen.getByRole("button", { name: /book consultation/i }));
 
     expect(screen.getByText("Enter a reason for the consultation.")).toBeInTheDocument();
@@ -114,9 +138,11 @@ describe("BookingForm", () => {
         defaultFirstName="Mia"
         defaultLastName="Chen"
         policy={DEFAULT_SCHEDULING_POLICY}
+        tutors={TUTORS}
       />,
     );
 
+    selectTutor();
     fireEvent.change(screen.getByLabelText("Reason for consultation"), {
       target: { value: "Calculus" },
     });
@@ -135,6 +161,7 @@ describe("BookingForm", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Calculus",
+      tutorId: TUTOR_ID,
       localStart: "2030-06-15T09:00",
       timeZone: "Australia/Melbourne",
     });
@@ -164,8 +191,10 @@ describe("BookingForm", () => {
         defaultFirstName="Mia"
         defaultLastName="Chen"
         policy={DEFAULT_SCHEDULING_POLICY}
+        tutors={TUTORS}
       />,
     );
+    selectTutor();
     fireEvent.change(screen.getByLabelText("Reason for consultation"), {
       target: { value: "Calculus" },
     });
@@ -212,8 +241,10 @@ describe("BookingForm", () => {
         defaultFirstName="Mia"
         defaultLastName="Chen"
         policy={DEFAULT_SCHEDULING_POLICY}
+        tutors={TUTORS}
       />,
     );
+    selectTutor();
     fireEvent.change(screen.getByLabelText("Reason for consultation"), {
       target: { value: "Calculus" },
     });

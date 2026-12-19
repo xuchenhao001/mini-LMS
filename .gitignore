@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /.next-e2e/
+/.next-local/
 /out/
 
 # playwright
@@ -41,6 +42,8 @@ yarn-error.log*
 !.env.example
 
 # local tooling
+/eval/
+/video/
 .taste-skill/
 *.log
 

@@ -1,6 +1,19 @@
 # Contour Learning Hub — Mini-LMS
 
-A consultation booking and management app for Contour Education students, with a read-only admin register. Built with Next.js 16, Supabase (Postgres, Auth, PostgREST), shadcn/ui, Tailwind CSS v4, Zod, and pnpm.
+A consultation booking and management app for Contour Education students, with role-scoped workspaces for tutors, coordinators and administrators. Built with Next.js 16, Supabase (Postgres, Auth, PostgREST), shadcn/ui, Tailwind CSS v4, Zod, and pnpm.
+
+## Roles
+
+Access is composable RBAC: users can hold several roles (`user_roles`), roles bundle capabilities (`role_permissions`), and Postgres RLS scopes every capability by relationship (own row, assigned tutor row, or organisation-wide).
+
+| Role | Workspace |
+| --- | --- |
+| Student | Book with an available tutor, view own bookings, reschedule or cancel active scheduled consultations. |
+| Tutor | View assigned consultations, record outcomes, keep private session notes, manage weekly availability, request leave and single-session cover. |
+| Coordinator | Team schedule, leave review, cover queue and reassignment; no role administration or private notes. |
+| Admin | People and roles, tutor activation, organisation scheduling settings, audit log, full consultation register and notifications. |
+
+New signups always receive Student through the database trigger. Staff roles are granted from **People & roles** by an admin (or trusted out-of-band SQL).
 
 ## Local setup
 
@@ -20,6 +33,9 @@ Open <http://localhost:3000>. Local seed accounts all use password `contour-demo
 | --- | --- |
 | Student | `mia.chen@example.com` |
 | Student | `leo.williams@example.com` |
+| Tutor | `priya.nair@contour.example` |
+| Tutor | `sam.taylor@contour.example` |
+| Coordinator | `coordinator@contour.example` |
 | Admin | `admin@contour.example` |
 
 `supabase/seed.sql` is local-only. Never run it against a hosted or shared database.
@@ -40,12 +56,12 @@ Database, integration, and browser tests need the local Supabase stack running. 
 
 ## Operations
 
-Promote an admin out-of-band with trusted SQL; there is no in-app promotion path:
+- **Roles and tutor activation:** use **People & roles** as an admin, or trusted SQL by inserting into `public.user_roles` (and `public.tutor_profiles` with `is_active` for tutors). Deactivating or revoking a tutor blocks new assignments and flags future scheduled consultations for cover.
+- **Notifications:** in-app notifications are written transactionally with every workflow. The optional email worker runs separately from the app runtime:
 
-```sql
-update public.profiles
-set role = 'admin'
-where id = (select id from auth.users where email = 'person@example.com');
-```
+  ```bash
+  NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... pnpm notifications:dispatch
+  ```
 
-Apply migrations with `supabase db push --remote "$SUPABASE_PROJECT_ID"`; CI applies pending migrations and then triggers a Vercel production build/deploy (see [`docs/cicd.md`](docs/cicd.md)). API contract: [`docs/openapi.yaml`](docs/openapi.yaml). System rationale: [`docs/architecture.md`](docs/architecture.md), [`DESIGN.md`](DESIGN.md), and [`docs/adr/`](docs/adr/).
+  Set `RESEND_API_KEY` and `NOTIFICATION_FROM` to deliver email through Resend; without them the worker logs pending messages and marks them sent. Never expose the service-role key to the Next.js runtime or any `NEXT_PUBLIC_*` variable.
+- **Migrations and deployment:** apply migrations with `supabase db push --remote "$SUPABASE_PROJECT_ID"`; CI applies pending migrations and then triggers a Vercel production build/deploy (see [`docs/cicd.md`](docs/cicd.md)). API contract: [`docs/openapi.yaml`](docs/openapi.yaml). System rationale: [`docs/architecture.md`](docs/architecture.md), [`DESIGN.md`](DESIGN.md), and [`docs/adr/`](docs/adr/).

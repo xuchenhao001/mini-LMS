@@ -3,39 +3,42 @@ import Link from "next/link";
 import { ArrowLeft, CalendarCheck2, CalendarClock, ListChecks } from "lucide-react";
 
 import { BookingForm } from "@/components/consultations/booking-form";
-import { requireProfile } from "@/lib/auth/session";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/session";
+import { getBookableTutors } from "@/lib/operations/server";
 import { getSchedulingPolicy } from "@/lib/scheduling/server";
 import { formatTimeLabel, formatWeekdayList } from "@/lib/scheduling/slots";
 
 export const metadata: Metadata = {
   title: "Book a consultation",
-  description: "Book a new Contour consultation in four fields.",
+  description: "Book a new Contour consultation with an available tutor.",
 };
 
 const NEXT_STEPS = [
   {
     icon: CalendarCheck2,
-    title: "It appears on your dashboard",
-    body: "Your booking is saved as scheduled, ready to manage from any device.",
+    title: "Pick your tutor and time",
+    body: "Only times inside your chosen tutor's availability are offered, so your booking is confirmed with them straight away.",
   },
   {
     icon: ListChecks,
-    title: "Mark it complete when it is done",
-    body: "Completed consultations can be reopened as incomplete if you need to.",
+    title: "Your tutor records the outcome",
+    body: "After the session your tutor marks it complete or records a no-show from their schedule.",
   },
   {
     icon: CalendarClock,
-    title: "Reschedule or cancel while it is active",
-    body: "Cancelled consultations stay in your history and cannot be changed.",
+    title: "Reschedule or cancel while it is scheduled",
+    body: "You can move or cancel an active booking from your dashboard. Cancelled consultations stay in your history.",
   },
 ];
 
 export default async function NewConsultationPage() {
-  const { supabase, user } = await requireProfile();
-  const policy = await getSchedulingPolicy(supabase, "consultations/new");
+  const { supabase, user } = await requirePermission(PERMISSIONS.consultationBookOwn);
+  const [policy, tutors] = await Promise.all([
+    getSchedulingPolicy(supabase, "consultations/new"),
+    getBookableTutors(supabase),
+  ]);
 
-  // Prefill the name from the student's most recent booking. Filtering by
-  // student_id matters because an admin can read every row under RLS.
   const { data: previous } = await supabase
     .from("consultations")
     .select("first_name, last_name")
@@ -63,9 +66,9 @@ export default async function NewConsultationPage() {
           Book a consultation
         </h1>
         <p className="mt-2.5 max-w-2xl text-[0.98rem] leading-relaxed text-brand-muted">
-          Tell us who the consultation is for, why you need it and when. Four
-          fields is all it takes, and you can reschedule or cancel later from
-          your dashboard.
+          Tell us who the consultation is for, choose a tutor, and pick a time
+          from their availability. You can reschedule or cancel later from your
+          dashboard.
         </p>
       </div>
 
@@ -82,14 +85,15 @@ export default async function NewConsultationPage() {
               Consultation details
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-brand-muted">
-              All fields are required. Your booking is visible to you and to
-              Contour admins.
+              All fields are required. Your booking is visible to you, your
+              assigned tutor and Contour administrators.
             </p>
           </div>
           <BookingForm
             defaultFirstName={previous?.first_name ?? ""}
             defaultLastName={previous?.last_name ?? ""}
             policy={policy}
+            tutors={tutors}
           />
         </section>
 

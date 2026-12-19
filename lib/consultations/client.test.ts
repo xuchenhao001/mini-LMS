@@ -36,6 +36,7 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Maths Methods 1/2",
+      tutorId: "55555555-5555-4555-8555-555555555555",
       localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
     };
@@ -59,6 +60,7 @@ describe("createConsultationRequest", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Reason",
+        tutorId: "55555555-5555-4555-8555-555555555555",
         localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
       });
@@ -89,6 +91,7 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
+      tutorId: "55555555-5555-4555-8555-555555555555",
       localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
     });
@@ -109,6 +112,7 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
+      tutorId: "55555555-5555-4555-8555-555555555555",
       localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
     });
@@ -123,6 +127,7 @@ describe("createConsultationRequest", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Reason",
+        tutorId: "55555555-5555-4555-8555-555555555555",
         localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
       });
@@ -140,6 +145,7 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
+      tutorId: "55555555-5555-4555-8555-555555555555",
       localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
     });
@@ -157,6 +163,7 @@ describe("createConsultationRequest", () => {
       firstName: "Mia",
       lastName: "Chen",
       reason: "Reason",
+      tutorId: "55555555-5555-4555-8555-555555555555",
       localStart: "2030-06-15T09:30",
       timeZone: "Australia/Melbourne",
     });
@@ -170,7 +177,6 @@ describe("createConsultationRequest", () => {
 
 describe("updateConsultationRequest", () => {
   it.each([
-    { label: "completed", input: { status: "completed" as const } },
     { label: "cancelled", input: { status: "cancelled" as const } },
     {
       label: "rescheduled",
@@ -206,6 +212,7 @@ describe("updateConsultationRequest", () => {
         firstName: "Mia",
         lastName: "Chen",
         reason: "Reason",
+        tutorId: "55555555-5555-4555-8555-555555555555",
         localStart: "2030-06-15T09:30",
         timeZone: "Australia/Melbourne",
       },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
@@ -8,8 +8,7 @@ import {
   CalendarX2,
   Loader2,
   Lock,
-  RotateCcw,
-  SquareCheckBig,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -45,18 +44,22 @@ import {
   updateConsultationRequest,
 } from "@/lib/consultations/client";
 import type { Consultation } from "@/lib/consultations/types";
+import type { BookingTutor } from "@/lib/operations/types";
+import { validateTutorSlot } from "@/lib/scheduling/availability";
 import type { SchedulingPolicy } from "@/lib/scheduling/policy";
 import { instantToLocalStart } from "@/lib/scheduling/zoned";
 import { cn } from "@/lib/utils";
 
-type PendingAction = "toggle" | "cancel" | "reschedule" | null;
+type PendingAction = "cancel" | "reschedule" | null;
 
 export function ConsultationCard({
   consultation,
   policy,
+  tutor,
 }: {
   consultation: Consultation;
   policy: SchedulingPolicy;
+  tutor?: BookingTutor;
 }) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
@@ -65,48 +68,37 @@ export function ConsultationCard({
   const [rescheduleError, setRescheduleError] = useState<string | undefined>();
   const [cancelOpen, setCancelOpen] = useState(false);
 
+  const isScheduled = consultation.status === "scheduled";
   const isCancelled = consultation.status === "cancelled";
   const isCompleted = consultation.status === "completed";
   const fullName = `${consultation.first_name} ${consultation.last_name}`;
   const titleId = `consultation-${consultation.id}-title`;
   const rescheduleInputId = `reschedule-${consultation.id}`;
 
+  const rescheduleAvailability = useMemo(() => {
+    if (!tutor) return undefined;
+    const ownStart = Date.parse(consultation.scheduled_at);
+    const ownEnd = Date.parse(consultation.ends_at);
+    return {
+      rules: tutor.rules,
+      time_off: tutor.time_off,
+      busy: tutor.busy.filter(
+        (block) =>
+          !(
+            Date.parse(block.starts_at) === ownStart &&
+            Date.parse(block.ends_at) === ownEnd
+          ),
+      ),
+    };
+  }, [tutor, consultation.scheduled_at, consultation.ends_at]);
+
   const dateTone = isCancelled
     ? "bg-brand-sand text-brand-muted"
     : isCompleted
       ? "bg-brand-lime/75 text-brand-navy"
-      : "bg-brand-sky-soft text-brand-navy";
-
-  async function handleToggle() {
-    if (pendingAction) return;
-
-    setPendingAction("toggle");
-    const nextStatus = isCompleted ? "scheduled" : "completed";
-    const result = await updateConsultationRequest(consultation.id, {
-      status: nextStatus,
-    });
-
-    if (!result.ok) {
-      if (result.code === "unauthenticated") {
-        router.push("/login");
-        return;
-      }
-      toast.error(result.message);
-      setPendingAction(null);
-      if (result.code === "conflict" || result.code === "not_found") {
-        router.refresh();
-      }
-      return;
-    }
-
-    toast.success(
-      nextStatus === "completed"
-        ? "Consultation marked as complete."
-        : "Consultation marked as incomplete.",
-    );
-    setPendingAction(null);
-    router.refresh();
-  }
+      : consultation.status === "no_show"
+        ? "bg-brand-sand text-status-cancelled"
+        : "bg-brand-sky-soft text-brand-navy";
 
   function openReschedule() {
     if (pendingAction) return;
@@ -121,7 +113,9 @@ export function ConsultationCard({
     event.preventDefault();
     if (pendingAction) return;
 
-    const scheduleError = validatePickerValue(rescheduleValue, policy);
+    const scheduleError = rescheduleAvailability
+      ? validateTutorSlot(rescheduleValue, policy, rescheduleAvailability)
+      : validatePickerValue(rescheduleValue, policy);
     if (scheduleError) {
       setRescheduleError(scheduleError);
       return;
@@ -243,49 +237,30 @@ export function ConsultationCard({
             <span className="rounded-full bg-brand-sand px-2 py-0.5 text-xs font-semibold text-brand-muted">
               {consultation.duration_minutes} min
             </span>
+            {tutor ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs font-semibold text-brand-navy">
+                <Users className="size-3" aria-hidden="true" />
+                {tutor.display_name}
+              </span>
+            ) : null}
           </p>
 
-          {isCancelled ? (
+          {!isScheduled ? (
             <p className="mt-5 flex items-start gap-2.5 rounded-2xl bg-brand-sand/60 px-3.5 py-3 text-sm leading-relaxed text-brand-muted">
               <Lock
                 className="mt-0.5 size-4 shrink-0 text-brand-muted/80"
                 aria-hidden="true"
               />
               <span>
-                Cancelled consultations are kept for history and cannot be
-                changed. Book a new consultation if you need another time.
+                {isCancelled
+                  ? "Cancelled consultations are kept for history and cannot be changed. Book a new consultation if you need another time."
+                  : consultation.status === "no_show"
+                    ? "Your tutor recorded this consultation as a no-show. It is closed and kept for history."
+                    : "Your tutor marked this consultation as completed. It is closed and kept for history."}
               </span>
             </p>
           ) : (
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <Button
-                type="button"
-                variant={isCompleted ? "outline" : "secondary"}
-                size="sm"
-                onClick={handleToggle}
-                disabled={pendingAction !== null}
-                className={cn(
-                  isCompleted
-                    ? "border-brand-navy/15 bg-white"
-                    : "bg-brand-sky-soft text-brand-navy hover:bg-brand-sky-hover",
-                )}
-              >
-                {pendingAction === "toggle" ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : isCompleted ? (
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                ) : (
-                  <SquareCheckBig className="size-4" aria-hidden="true" />
-                )}
-                {pendingAction === "toggle"
-                  ? isCompleted
-                    ? "Reopening…"
-                    : "Saving…"
-                  : isCompleted
-                    ? "Mark incomplete"
-                    : "Mark complete"}
-              </Button>
-
               <Button
                 type="button"
                 variant="outline"
@@ -400,8 +375,8 @@ export function ConsultationCard({
               Reschedule consultation
             </DialogTitle>
             <DialogDescription className="text-sm leading-relaxed text-brand-muted">
-              Pick a new date and time for {fullName}. The consultation stays
-              scheduled; if it was completed, it returns to scheduled.
+              Pick a new date and time for {fullName}. Only times your tutor is
+              available are accepted.
             </DialogDescription>
           </DialogHeader>
 
@@ -410,7 +385,11 @@ export function ConsultationCard({
               id={rescheduleInputId}
               label="New date and time"
               error={rescheduleError}
-              hint={`Times are shown in ${policy.timeZone}. Choose an available time in the future.`}
+              hint={
+                tutor
+                  ? `Times are shown in ${policy.timeZone}. Showing ${tutor.display_name}'s available times.`
+                  : `Times are shown in ${policy.timeZone}. Choose an available time in the future.`
+              }
             >
               {(fieldProps) => (
                 <DateTimePicker
@@ -421,6 +400,7 @@ export function ConsultationCard({
                     if (rescheduleError) setRescheduleError(undefined);
                   }}
                   policy={policy}
+                  availability={rescheduleAvailability}
                   disabled={pendingAction === "reschedule"}
                 />
               )}

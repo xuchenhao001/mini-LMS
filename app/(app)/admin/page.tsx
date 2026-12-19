@@ -4,6 +4,7 @@ import {
   Ban,
   CalendarClock,
   CircleCheck,
+  CircleSlash,
   LockKeyhole,
   ShieldCheck,
   Users,
@@ -21,7 +22,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { requireAdmin } from "@/lib/auth/session";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { requirePermission } from "@/lib/auth/session";
 import {
   DEFAULT_PAGE_SIZE,
   pageToOffset,
@@ -29,6 +31,7 @@ import {
   totalPages,
 } from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
+import { listTutors } from "@/lib/operations/server";
 
 export const metadata: Metadata = {
   title: "All consultations",
@@ -41,13 +44,15 @@ type AdminPageProps = {
 };
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
-  const { supabase } = await requireAdmin();
+  const { supabase } = await requirePermission(PERMISSIONS.consultationReadAll);
   const params = await searchParams;
   const page = parsePageParam(params.page);
   const offset = pageToOffset(page);
+  const tutors = await listTutors(supabase);
+  const tutorById = new Map(tutors.map((tutor) => [tutor.id, tutor]));
 
-  // RLS policy "Admins can read all consultations" returns every row for an
-  // admin. Students never reach this query because requireAdmin redirects them.
+  // RLS policy "Admins can read all consultations" returns every row for a
+  // caller with consultation.read.all; requirePermission redirects others.
   // Counts are read first from one SQL aggregate: they drive the summary cards
   // and let out-of-range/empty pages skip the row query entirely (PostgREST
   // rejects an offset at or past the end of the result set with 416).
@@ -108,6 +113,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       icon: Ban,
       tile: "bg-brand-sand text-status-cancelled",
     },
+    {
+      label: "No show",
+      value: counts.no_show,
+      icon: CircleSlash,
+      tile: "bg-brand-sand text-brand-navy",
+    },
   ];
 
   return (
@@ -125,9 +136,9 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             All consultations
           </h1>
           <p className="mt-2.5 max-w-2xl text-[0.98rem] leading-relaxed text-brand-muted">
-            Every student booking across the system, in one read-only list.
-            Admins can review consultations here but cannot edit, reschedule or
-            cancel them.
+            Every student booking across the system, with its assigned tutor.
+            Staff changes go through the team schedule, cover queue and audited
+            workflows rather than direct edits here.
           </p>
         </div>
 
@@ -139,7 +150,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
       <section
         aria-label="Consultation summary"
-        className="grid grid-cols-2 gap-3.5 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5"
       >
         {summary.map((item) => {
           const Icon = item.icon;
@@ -221,11 +232,14 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         ) : (
           <>
             <div>
-              <Table className="min-w-[780px]">
+              <Table className="min-w-[920px]">
                 <TableHeader>
                   <TableRow className="border-brand-line/80 bg-brand-sand/45 hover:bg-brand-sand/45">
                     <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
                       Student
+                    </TableHead>
+                    <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
+                      Tutor
                     </TableHead>
                     <TableHead className="h-11 px-4 text-xs font-bold text-brand-navy">
                       Reason
@@ -254,6 +268,11 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                         >
                           ID {consultation.student_id.slice(0, 8)}…
                         </p>
+                      </TableCell>
+                      <TableCell className="px-4 py-4 align-top text-sm leading-relaxed whitespace-normal text-brand-navy">
+                        {consultation.assigned_tutor_id
+                          ? (tutorById.get(consultation.assigned_tutor_id)?.display_name ?? "Tutor")
+                          : "Unassigned"}
                       </TableCell>
                       <TableCell className="max-w-[26rem] min-w-[15rem] px-4 py-4 align-top text-sm leading-relaxed whitespace-normal text-brand-muted">
                         {consultation.reason}

@@ -228,9 +228,7 @@ describe("OpenAPI contract matches executable routes and schemas", () => {
       "utf8",
     );
     const databaseStatusMatch =
-      /(?:"consultation_status"|consultation_status):\s*((?:"[^"]+"\s*\|?\s*)+);/.exec(
-        databaseTypes,
-      );
+      /consultation_status:\s*((?:"[^"]+"\s*\|?\s*)+);/.exec(databaseTypes);
     expect(databaseStatusMatch).not.toBeNull();
     const databaseStatuses = [
       ...databaseStatusMatch![1].matchAll(/"([^"]+)"/g),
