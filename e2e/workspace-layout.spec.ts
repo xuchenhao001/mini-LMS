@@ -460,7 +460,16 @@ test.describe("workspace layout regression", () => {
       {
         email: "admin@contour.example",
         start: "/dashboard",
-        routes: ["/dashboard", "/admin/feedback", "/admin", "/notifications"],
+        routes: [
+          "/dashboard",
+          "/admin/feedback",
+          "/admin",
+          "/admin/people",
+          "/admin/leave",
+          "/admin/cover",
+          "/admin/audit",
+          "/notifications",
+        ],
       },
       {
         email: "priya.nair@contour.example",

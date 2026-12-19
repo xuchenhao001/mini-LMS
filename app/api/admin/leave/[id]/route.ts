@@ -44,15 +44,19 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   const parsed = reviewLeaveSchema.safeParse(body.value);
   if (!parsed.success) return validationError(parsed.error);
 
-  const { error } = await auth.context.supabase.rpc("review_tutor_leave", {
-    p_leave_id: parsedId.data,
-    p_decision: parsed.data.decision,
-  });
+  const { data: review, error } = await auth.context.supabase.rpc(
+    "review_tutor_leave",
+    {
+      p_leave_id: parsedId.data,
+      p_decision: parsed.data.decision,
+      p_note: parsed.data.note,
+    },
+  );
 
   if (error) {
     console.error("PATCH /api/admin/leave failed:", error.code, error.message);
     return jsonRpcError(error, "Could not review the leave request. Try again.");
   }
 
-  return jsonOk({ reviewed: true });
+  return jsonOk({ review });
 }

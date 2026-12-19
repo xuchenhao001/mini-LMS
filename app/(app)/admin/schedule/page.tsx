@@ -6,6 +6,7 @@ import {
   PERMISSIONS,
 } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
+import { TEAM_SCHEDULE_STATUS_FILTERS } from "@/lib/operations/labels";
 import { getTeamSchedule } from "@/lib/operations/server";
 import { uuidSchema } from "@/lib/operations/validation";
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/scheduling/calendar";
 import { getSchedulingPolicy } from "@/lib/scheduling/server";
 import { todayInPolicy } from "@/lib/scheduling/slots";
+import { parseEnumParam } from "@/lib/workspace/list";
 
 export const metadata: Metadata = {
   title: "Team schedule",
@@ -26,6 +28,7 @@ type TeamSchedulePageProps = {
     view?: string | string[];
     date?: string | string[];
     tutor?: string | string[];
+    status?: string | string[];
   }>;
 };
 
@@ -46,6 +49,11 @@ export default async function TeamSchedulePage({
   const tutorFilter = rawTutor && uuidSchema.safeParse(rawTutor).success
     ? rawTutor
     : undefined;
+  const statusFilter = parseEnumParam(
+    params.status,
+    TEAM_SCHEDULE_STATUS_FILTERS,
+    "all",
+  );
   const range = buildCalendarRange(view, date, policy.timeZone);
   const schedule = await getTeamSchedule(
     supabase,
@@ -87,6 +95,7 @@ export default async function TeamSchedulePage({
         timeOff={schedule.time_off}
         tutors={schedule.tutors}
         tutorFilter={tutorFilter}
+        statusFilter={statusFilter}
         canReassign={canReassign}
         canRecordOutcome={canRecordOutcome}
       />

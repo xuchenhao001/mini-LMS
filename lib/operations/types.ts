@@ -1,4 +1,5 @@
 import type { AvailabilityRule, TutorBookingContext } from "@/lib/scheduling/availability";
+import type { ConsultationStatus } from "@/lib/consultations/types";
 
 export type {
   AvailabilityRule,
@@ -75,6 +76,13 @@ export type CoverQueueItem = {
   handoff_created_at: string;
 };
 
+export type CoverQueuePage = {
+  items: CoverQueueItem[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 export type ReassignmentCandidate = {
   tutor_id: string;
   display_name: string;
@@ -84,6 +92,7 @@ export type ReassignmentCandidate = {
 
 export type LeaveStatus = "requested" | "approved" | "declined" | "cancelled";
 export type LeaveKind = "planned" | "sick" | "other";
+export type LeaveTab = "pending" | "upcoming" | "history";
 
 export type LeaveRequestRow = {
   id: string;
@@ -95,9 +104,48 @@ export type LeaveRequestRow = {
   kind: LeaveKind;
   note: string | null;
   status: LeaveStatus;
+  decision_note: string | null;
   created_at: string;
   reviewed_at: string | null;
   reviewed_by_email: string | null;
+  affected_count: number;
+};
+
+export type LeaveCounts = {
+  pending: number;
+  upcoming: number;
+  history: number;
+};
+
+export type LeaveListData = {
+  tab: LeaveTab;
+  items: LeaveRequestRow[];
+  total: number;
+  counts: LeaveCounts;
+  limit: number;
+  offset: number;
+};
+
+export type LeaveImpactSession = {
+  id: string;
+  student_name: string;
+  scheduled_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  time_zone: string;
+  has_open_cover: boolean;
+};
+
+export type LeaveImpact = {
+  session_count: number;
+  affected_count: number;
+  sessions: LeaveImpactSession[];
+};
+
+export type LeaveReviewResult = {
+  status: "approved" | "declined";
+  decision_note: string | null;
+  affected_sessions: number;
 };
 
 export type MyTimeOffRow = {
@@ -107,6 +155,7 @@ export type MyTimeOffRow = {
   kind: LeaveKind;
   note: string | null;
   status: LeaveStatus;
+  decision_note: string | null;
   reviewed_at: string | null;
   created_at: string;
 };
@@ -117,17 +166,63 @@ export type PeopleRole = {
   description: string;
 };
 
+export type PeopleScope = "staff" | "students" | "all";
+
 export type PersonRow = {
   id: string;
   email: string | null;
   display_name: string;
   roles: string[];
   tutor_active: boolean | null;
+  is_last_admin: boolean;
+  future_sessions_count: number;
+};
+
+export type PeopleCounts = {
+  all: number;
+  staff: number;
+  students: number;
 };
 
 export type PeopleData = {
   roles: PeopleRole[];
   people: PersonRow[];
+  total: number;
+  counts: PeopleCounts;
+  limit: number;
+  offset: number;
+};
+
+export type AdminConsultationRow = {
+  id: string;
+  student_id: string;
+  first_name: string;
+  last_name: string;
+  assigned_tutor_id: string | null;
+  tutor_name: string;
+  scheduled_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  time_zone: string;
+  status: ConsultationStatus;
+  reason: string | null;
+  created_at: string;
+};
+
+export type AdminConsultationCounts = {
+  all: number;
+  scheduled: number;
+  completed: number;
+  cancelled: number;
+  no_show: number;
+};
+
+export type AdminConsultationList = {
+  items: AdminConsultationRow[];
+  total: number;
+  counts: AdminConsultationCounts;
+  limit: number;
+  offset: number;
 };
 
 export type AuditEventRow = {
@@ -143,4 +238,8 @@ export type AuditEventRow = {
 export type AuditData = {
   events: AuditEventRow[];
   total: number;
+  actions: string[];
+  entity_types: string[];
+  limit: number;
+  offset: number;
 };

@@ -9,29 +9,37 @@ type PaginationNavProps = {
   totalPages: number;
   total: number;
   pageSize: number;
-  basePath: string;
+  basePath?: string;
   itemLabel: string;
+  itemLabelPlural?: string;
   className?: string;
+  /** Preserves active filters when provided; falls back to `?page=N`. */
+  hrefForPage?: (page: number) => string;
 };
 
 /**
  * Server-rendered pagination footer: "Showing X–Y of Z" plus Previous / Next
- * links that preserve the base path. Hidden when there are no rows.
+ * links. Callers with filters pass `hrefForPage` so pagination keeps them.
  */
 export function PaginationNav({
   page,
   totalPages,
   total,
   pageSize,
-  basePath,
+  basePath = "",
   itemLabel,
+  itemLabelPlural,
   className,
+  hrefForPage,
 }: PaginationNavProps) {
   if (total <= 0) return null;
 
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
-  const plural = total === 1 ? itemLabel : `${itemLabel}s`;
+  const plural =
+    total === 1 ? itemLabel : (itemLabelPlural ?? `${itemLabel}s`);
+  const pageHref = (target: number) =>
+    hrefForPage ? hrefForPage(target) : `${basePath}?page=${target}`;
 
   return (
     <nav
@@ -58,7 +66,7 @@ export function PaginationNav({
               size="sm"
               className="border-brand-navy/15 bg-white"
             >
-              <Link href={`${basePath}?page=${page - 1}`} rel="prev">
+              <Link href={pageHref(page - 1)} rel="prev">
                 <ChevronLeft className="size-4" aria-hidden="true" />
                 Previous
               </Link>
@@ -90,7 +98,7 @@ export function PaginationNav({
               size="sm"
               className="border-brand-navy/15 bg-white"
             >
-              <Link href={`${basePath}?page=${page + 1}`} rel="next">
+              <Link href={pageHref(page + 1)} rel="next">
                 Next
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Link>

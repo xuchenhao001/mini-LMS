@@ -1,5 +1,11 @@
 import { apiRequest, type ApiResult } from "@/lib/consultations/client";
-import type { AvailabilityRule } from "@/lib/operations/types";
+import type {
+  AvailabilityRule,
+  LeaveImpact,
+  LeaveReviewResult,
+  PersonRow,
+  ReassignmentCandidate,
+} from "@/lib/operations/types";
 
 function jsonInit(method: string, body: unknown): RequestInit {
   return {
@@ -68,10 +74,11 @@ export function adminCreateLeaveRequest(input: {
 export function reviewLeaveRequest(
   id: string,
   decision: "approved" | "declined",
-): Promise<ApiResult<{ reviewed: boolean }>> {
+  note?: string,
+): Promise<ApiResult<{ review: LeaveReviewResult }>> {
   return apiRequest(
     `/api/admin/leave/${encodeURIComponent(id)}`,
-    jsonInit("PATCH", { decision }),
+    jsonInit("PATCH", note ? { decision, note } : { decision }),
   );
 }
 
@@ -81,8 +88,32 @@ export function peopleActionRequest(
     | { action: "revoke_role"; userId: string; role: string }
     | { action: "set_tutor_active"; userId: string; active: boolean }
     | { action: "set_display_name"; userId: string; displayName: string },
-): Promise<ApiResult<{ updated: boolean }>> {
+): Promise<ApiResult<{ person: PersonRow | null }>> {
   return apiRequest("/api/admin/people", jsonInit("PATCH", input));
+}
+
+export function coverCandidatesRequest(
+  consultationId: string,
+): Promise<ApiResult<{ candidates: ReassignmentCandidate[] }>> {
+  return apiRequest(
+    `/api/admin/cover/candidates?consultationId=${encodeURIComponent(consultationId)}`,
+    { method: "GET" },
+  );
+}
+
+export function leaveImpactRequest(input: {
+  tutorId: string;
+  startsAt: string;
+  endsAt: string;
+}): Promise<ApiResult<{ impact: LeaveImpact }>> {
+  const params = new URLSearchParams({
+    tutorId: input.tutorId,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+  });
+  return apiRequest(`/api/admin/leave/impact?${params.toString()}`, {
+    method: "GET",
+  });
 }
 
 export function updateSettingsRequest(input: {

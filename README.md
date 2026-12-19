@@ -2,6 +2,10 @@
 
 A consultation booking and management app for Contour Education students, with role-scoped workspaces for tutors, coordinators and administrators. Built with Next.js 16, Supabase (Postgres, Auth, PostgREST), shadcn/ui, Tailwind CSS v4, Zod, and pnpm.
 
+## Product demo
+
+A 40-second product tour lives at [`public/media/contour-demo.mp4`](public/media/contour-demo.mp4) with [`public/media/contour-demo-poster.jpg`](public/media/contour-demo-poster.jpg). It shows one seeded Mia Chen booking loop: brief check → tutor-aware slot → tutor-recorded outcome → student feedback → admin follow-up. The hero preview in [`app/page.tsx`](app/page.tsx) renders the same canonical summary definitions and fixture as the student dashboard so labels and totals stay in sync.
+
 ## Roles
 
 Access is composable RBAC: users can hold several roles (`user_roles`), roles bundle capabilities (`role_permissions`), and Postgres RLS scopes every capability by relationship (own row, assigned tutor row, or organisation-wide).
@@ -40,6 +44,18 @@ Open <http://localhost:3000>. Local seed accounts all use password `contour-demo
 
 `supabase/seed.sql` is local-only. Never run it against a hosted or shared database.
 
+### Workspace scale fixture (local only)
+
+For representative-volume checks, apply the separate scale fixture after a fresh reset. It never runs as part of the normal seed:
+
+```bash
+pnpm db:reset
+pnpm db:seed-scale
+RUN_SCALE_E2E=1 pnpm exec playwright test e2e/scale-collections.spec.ts
+```
+
+`pnpm db:seed-scale` adds 600 local accounts (12 tutors, coordinators, an admin and 585 students), 45 days × 20 consultations/day, pending/upcoming/history leave, 60 open cover requests, 180 notifications and 140 audit events to the local Supabase container in one transaction. Run `pnpm db:reset` afterwards to return to the small demo seed. The fixture is designed for the collection UI: People & roles opens on Staff, Leave requests on Pending, All consultations on Today, and detail panels are addressable in the URL. The scale Playwright spec runs once on desktop; responsive layout checks for the admin collections remain covered by `e2e/workspace-layout.spec.ts`.
+
 ## Verification
 
 ```bash
@@ -53,7 +69,7 @@ pnpm test:e2e
 pnpm test:ui
 ```
 
-Database, integration, and browser tests need the local Supabase stack running. `pnpm test:ui` runs the layout and touch-target regression suite alone; `pnpm test:e2e` includes it with the full browser suite. `pnpm db:types` regenerates and formats `lib/supabase/database.types.ts`; CI runs the same checks plus a generated-types drift check. Workspace layout, density, colour and dialog rules are recorded in [`DESIGN.md`](DESIGN.md) and [`docs/adr/0004-workspace-ui-contract.md`](docs/adr/0004-workspace-ui-contract.md).
+Database, integration, and browser tests need the local Supabase stack running. `pnpm test:ui` runs the layout and touch-target regression suite alone; `pnpm test:e2e` includes it with the full browser suite. `pnpm db:types` regenerates and formats `lib/supabase/database.types.ts`; CI runs the same checks plus a generated-types drift check. Workspace layout, density, colour and dialog rules are recorded in [`DESIGN.md`](DESIGN.md) and [`docs/adr/0004-workspace-ui-contract.md`](docs/adr/0004-workspace-ui-contract.md); collection pagination, URL state, consequence previews and scale guardrails are recorded in [`docs/adr/0005-workspace-collections-and-safe-actions.md`](docs/adr/0005-workspace-collections-and-safe-actions.md).
 
 ## Operations
 

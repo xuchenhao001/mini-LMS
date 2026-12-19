@@ -12,11 +12,11 @@ const manrope = Manrope({
 
 export const metadata: Metadata = {
   title: {
-    default: "Contour Learning Hub | Consultation booking for students",
+    default: "Contour Learning Hub | Consultation booking and feedback",
     template: "%s | Contour Learning Hub",
   },
   description:
-    "Book, reschedule, complete or cancel Contour student consultations in one place.",
+    "Check your brief, book a consultation with a tutor, manage your schedule, share feedback and coordinate follow-up — with role-scoped workspaces for students, tutors and admin teams.",
   applicationName: "Contour Learning Hub",
 };
 

@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
   getClaims = vi.fn().mockResolvedValue({ data: { claims: null }, error: null });
 
-  mockedCreateServerClient.mockImplementation(((url: string, key: string, options: CookieAdapter) => {
+  mockedCreateServerClient.mockImplementation(((_url: string, _key: string, options: CookieAdapter) => {
     adapter = options;
     return { auth: { getClaims } };
   }) as never);

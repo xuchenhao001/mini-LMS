@@ -7,21 +7,24 @@ import {
   Check,
   ListChecks,
   LockKeyhole,
+  MessageSquareText,
   ShieldCheck,
   Sparkles,
-  SquareCheckBig,
 } from "lucide-react";
 
 import { BrandLogo, ContourMark } from "@/components/brand/logo";
+import { ConsultationSummaryTiles } from "@/components/consultations/consultation-summary-tiles";
+import { DemoVideo } from "@/components/marketing/demo-video";
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "@/components/ui/external-link";
+import { HERO_SUMMARY_FIXTURE } from "@/lib/consultations/summary";
 import { getSessionUser } from "@/lib/auth/session";
 import { CONTOUR_EDUCATION_URL } from "@/lib/site";
 
 const HERO_POINTS = [
-  "Brief check with official sources",
-  "Policy-aware date & time picker",
-  "One dashboard for every booking",
+  "Official-source brief check",
+  "Tutor-aware slot picker",
+  "Student feedback with follow-up",
 ];
 
 const NAV_LINKS = [
@@ -58,11 +61,11 @@ const FEATURE_CARDS = [
     tag: "Scheduling",
     icon: CalendarClock,
     iconTile: "bg-brand-sky-soft text-brand-blue-ink",
-    title: "Pick a time that fits",
-    body: "The calendar and time-slot picker only offers valid starts: Australia/Melbourne hours, 60-minute sessions, 60 minutes' notice, up to 180 days ahead and no double-booking on your dashboard.",
+    title: "Pick a tutor and time that fits",
+    body: "Choose your tutor, then only valid starts are offered: their weekly availability inside Melbourne opening hours, 60-minute sessions, 60 minutes' notice, up to 180 days ahead and no double-booking.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
-        {["Mon–Sat · 8am–8pm", "AEST / AEDT", "No overlaps"].map((field) => (
+        {["Tutor availability", "AEST / AEDT", "No overlaps"].map((field) => (
           <span
             key={field}
             className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line"
@@ -79,7 +82,7 @@ const FEATURE_CARDS = [
     icon: ListChecks,
     iconTile: "bg-brand-lime text-brand-navy",
     title: "Manage every booking",
-    body: "Every booking lands on your dashboard. Mark it complete or incomplete, reschedule it with the same picker, add it to your calendar or cancel it while it is active.",
+    body: "Every booking lands on your dashboard. Reschedule it with the same picker, add it to your calendar or cancel it while it is active. Your tutor records Completed, No show or Cancelled — and the counts update straight away.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
         <span className="rounded-full bg-brand-sky-soft px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-blue/15">
@@ -91,8 +94,32 @@ const FEATURE_CARDS = [
         <span className="rounded-full bg-brand-sand px-2.5 py-1 text-[0.7rem] font-bold text-status-cancelled ring-1 ring-status-cancelled-ring/60">
           Cancelled
         </span>
+        <span className="rounded-full bg-brand-sand px-2.5 py-1 text-[0.7rem] font-bold text-brand-muted ring-1 ring-brand-line">
+          No show
+        </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
           Add to calendar (.ics)
+        </span>
+      </div>
+    ),
+  },
+  {
+    id: "feedback-loop",
+    tag: "Student feedback",
+    icon: MessageSquareText,
+    iconTile: "bg-brand-sky-soft text-brand-blue-ink",
+    title: "Close the feedback loop",
+    body: "Completed consultations invite students to answer Yes, Partly or Not yet for 14 days, with optional reasons and a comment. Students can edit for 7 days and ask the admin team for follow-up. Tutors only ever see grouped trends.",
+    footer: (
+      <div className="flex flex-wrap gap-1.5">
+        <span className="rounded-full bg-brand-sky-soft px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-blue/15">
+          Yes / Partly / Not yet
+        </span>
+        <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
+          14-day window
+        </span>
+        <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
+          Private follow-up request
         </span>
       </div>
     ),
@@ -103,7 +130,7 @@ const FEATURE_CARDS = [
     icon: ShieldCheck,
     iconTile: "bg-brand-sand text-brand-navy",
     title: "Coordinate tutors and cover",
-    body: "Tutors see only their assigned sessions and manage availability, leave and outcomes. Coordinators run the team schedule, leave review and cover queue. Admins manage people, roles and settings with an append-only audit log.",
+    body: "Tutors see only their assigned sessions, record outcomes and private notes, and manage availability, leave and cover. Coordinators run the team schedule, leave review and cover queue. Admins manage people, roles, settings, feedback follow-ups and a read-only register, all with an append-only audit log.",
     footer: (
       <div className="flex flex-wrap gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-bold text-brand-navy ring-1 ring-brand-line">
@@ -114,7 +141,7 @@ const FEATURE_CARDS = [
           Audit logged
         </span>
         <span className="rounded-full bg-brand-cream px-2.5 py-1 text-[0.7rem] font-semibold text-brand-muted ring-1 ring-brand-line">
-          Database enforced
+          Row-level security
         </span>
       </div>
     ),
@@ -214,8 +241,9 @@ export default async function HomePage() {
                 </h1>
 
                 <p className="enter-rise enter-delay-2 mt-6 max-w-[35rem] text-[1.02rem] leading-relaxed text-brand-muted sm:text-[1.1rem]">
-                  Book a consultation in four fields, then mark it complete,
-                  reschedule it or cancel it from your student dashboard.
+                  Check your brief, choose a tutor and a time that fits, then
+                  see what helped. Tutors record outcomes, students give
+                  feedback and admins follow up — all in one audited workspace.
                 </p>
 
                 <div className="enter-rise enter-delay-3 mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -258,7 +286,7 @@ export default async function HomePage() {
                 </ul>
               </div>
 
-              {/* Live HTML preview of the app (the product is the hero visual). */}
+              {/* Product preview built from shared app pieces and sample data. */}
               <div className="enter-rise enter-delay-2 relative mx-auto min-w-0 w-full max-w-[35rem] px-2 sm:px-6 lg:mx-0 lg:max-w-none lg:px-2">
                 <div
                   aria-hidden="true"
@@ -274,12 +302,12 @@ export default async function HomePage() {
                     aria-hidden="true"
                     className="size-1.5 rounded-full bg-brand-lime"
                   />
-                  Consultation management
+                  Student · Tutor · Admin
                 </span>
 
                 <div
                   role="img"
-                  aria-label="Preview of the Contour Learning Hub dashboard: a scheduled maths consultation with buttons to mark it complete, reschedule it or cancel it, plus a completed chemistry consultation below."
+                  aria-label="Preview of the current Contour Learning Hub student dashboard: summary tiles for scheduled, completed, cancelled, no-show and total bookings, a feedback prompt for a completed consultation, and a scheduled maths consultation with reschedule and add to calendar actions."
                   className="relative z-10 rounded-[2rem] border border-brand-navy/10 bg-white p-4 pb-8 shadow-[0_38px_80px_-46px_rgba(12,49,102,0.55)] sm:p-5 sm:pb-11"
                 >
                   <div className="flex items-center justify-between gap-3 rounded-[1.35rem] bg-brand-cream/80 px-3.5 py-3">
@@ -299,39 +327,38 @@ export default async function HomePage() {
                     </span>
                   </div>
 
-                  <div className="mt-3.5 flex gap-2">
-                    <span className="flex-1 rounded-2xl bg-brand-navy px-3 py-2.5">
-                      <span className="block text-lg leading-none font-extrabold tracking-[-0.04em] text-white">
-                        2
+                  <div className="mt-3">
+                    <ConsultationSummaryTiles
+                      counts={HERO_SUMMARY_FIXTURE}
+                      variant="preview"
+                    />
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-[1.35rem] border border-brand-sky bg-brand-sky-soft/70 px-3.5 py-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-white text-brand-blue-ink">
+                        <MessageSquareText className="size-4" aria-hidden="true" />
                       </span>
-                      <span className="mt-1 block text-[0.62rem] font-semibold text-brand-cream/65">
-                        Scheduled
-                      </span>
-                    </span>
-                    <span className="flex-1 rounded-2xl bg-brand-sand px-3 py-2.5">
-                      <span className="block text-lg leading-none font-extrabold tracking-[-0.04em] text-brand-navy">
-                        1
-                      </span>
-                      <span className="mt-1 block text-[0.62rem] font-semibold text-brand-muted">
-                        Completed
-                      </span>
-                    </span>
-                    <span className="flex-1 rounded-2xl bg-brand-lime/60 px-3 py-2.5">
-                      <span className="block text-lg leading-none font-extrabold tracking-[-0.04em] text-brand-navy">
-                        1
-                      </span>
-                      <span className="mt-1 block text-[0.62rem] font-semibold text-brand-navy/70">
-                        New booking
-                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs leading-tight font-extrabold text-brand-navy">
+                          How did your consultation go?
+                        </p>
+                        <p className="mt-0.5 truncate text-[0.66rem] leading-snug text-brand-muted">
+                          With Priya Nair · Tell us if it solved your problem.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1.5 text-[0.64rem] leading-none font-bold text-brand-navy ring-1 ring-brand-blue/20">
+                      Give feedback
                     </span>
                   </div>
 
-                  <div className="mt-3.5 rounded-[1.45rem] border border-brand-blue/15 bg-brand-sky-soft/70 p-3.5 sm:p-4">
+                  <div className="mt-3 rounded-[1.45rem] border border-brand-sky bg-brand-sky-soft/70 p-3.5 sm:p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-white text-brand-navy sm:size-14">
                           <span className="text-xl leading-none font-extrabold tracking-[-0.04em] sm:text-2xl">
-                            24
+                            22
                           </span>
                           <span className="mt-0.5 text-[0.58rem] leading-none font-bold tracking-[0.12em] uppercase">
                             Dec
@@ -355,22 +382,20 @@ export default async function HomePage() {
                       </span>
                     </div>
 
-                    <p className="mt-3 flex items-center gap-1.5 text-[0.75rem] font-bold text-brand-navy/85">
-                      <CalendarClock
-                        className="size-3.5 text-brand-blue-ink"
-                        aria-hidden="true"
-                      />
-                      Thu, 24 Dec 2026 · 4:30 pm
+                    <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.75rem] font-bold text-brand-navy/85">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarClock
+                          className="size-3.5 text-brand-blue-ink"
+                          aria-hidden="true"
+                        />
+                        Mon, 21 Dec 2026 · 11:00 am
+                      </span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[0.62rem] font-bold text-brand-navy">
+                        Priya Nair
+                      </span>
                     </p>
 
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1.5 text-[0.68rem] font-bold text-brand-navy ring-1 ring-brand-navy/10">
-                        <SquareCheckBig
-                          className="size-3.5"
-                          aria-hidden="true"
-                        />
-                        Mark complete
-                      </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1.5 text-[0.68rem] font-bold text-brand-navy ring-1 ring-brand-navy/10">
                         <CalendarClock
                           className="size-3.5"
@@ -378,13 +403,20 @@ export default async function HomePage() {
                         />
                         Reschedule
                       </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1.5 text-[0.68rem] font-bold text-brand-navy ring-1 ring-brand-navy/10">
+                        <CalendarCheck2
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                        Add to calendar
+                      </span>
                     </div>
                   </div>
 
                   <div className="mt-3 flex items-center gap-3 rounded-[1.35rem] border border-brand-line/80 bg-white p-3.5">
                     <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-lime/75 text-brand-navy">
                       <span className="text-base leading-none font-extrabold tracking-[-0.04em]">
-                        18
+                        15
                       </span>
                       <span className="mt-0.5 text-[0.54rem] leading-none font-bold tracking-[0.1em] uppercase">
                         Dec
@@ -395,16 +427,16 @@ export default async function HomePage() {
                         <p className="text-[0.8rem] leading-tight font-extrabold tracking-[-0.01em] text-brand-navy">
                           Consultation for Mia Chen
                         </p>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-lime/70 px-2 py-0.5 text-[0.6rem] leading-none font-bold text-brand-navy">
-                          <CalendarCheck2
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-sky-soft px-2 py-0.5 text-[0.6rem] leading-none font-bold text-brand-navy ring-1 ring-brand-blue/15">
+                          <MessageSquareText
                             className="size-2.5"
                             aria-hidden="true"
                           />
-                          Completed
+                          Partly
                         </span>
                       </div>
                       <p className="mt-1 truncate text-[0.72rem] text-brand-muted">
-                        English Language — reviewing argument analysis.
+                        Completed · Feedback saved · Follow-up requested.
                       </p>
                     </div>
                   </div>
@@ -412,14 +444,14 @@ export default async function HomePage() {
 
                 <div className="absolute -bottom-6 -left-1 z-20 hidden w-[15.5rem] items-center gap-3 rounded-[1.4rem] border border-brand-line bg-white p-3.5 shadow-[0_26px_55px_-30px_rgba(12,49,102,0.5)] sm:flex lg:-left-7">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-navy text-brand-lime">
-                    <CalendarClock className="size-5" aria-hidden="true" />
+                    <MessageSquareText className="size-5" aria-hidden="true" />
                   </span>
                   <div>
                     <p className="text-xs leading-tight font-extrabold text-brand-navy">
-                      Local time on every booking
+                      Feedback with follow-up
                     </p>
                     <p className="mt-1 text-[0.68rem] leading-snug font-medium text-brand-muted">
-                      Dates follow your timezone.
+                      Tutors see grouped trends only.
                     </p>
                   </div>
                 </div>
@@ -428,7 +460,67 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* How it works: three concrete product behaviours, one per card. */}
+        {/* Product demo: native click-to-play video of one real booking loop. */}
+        <section
+          id="demo"
+          aria-labelledby="demo-heading"
+          className="scroll-mt-24 border-b border-brand-line/60 py-20 sm:py-24 lg:py-28"
+        >
+          <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+              <div className="max-w-2xl">
+                <p className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-brand-blue-ink ring-1 ring-brand-line">
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full bg-brand-lime"
+                  />
+                  Product demo · 40 seconds
+                </p>
+                <h2
+                  id="demo-heading"
+                  className="mt-4 text-[2rem] leading-[1.04] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]"
+                >
+                  From a rough note to the{" "}
+                  <span className="highlight-block">next step.</span>
+                </h2>
+                <p className="mt-4 max-w-xl text-[0.98rem] leading-relaxed text-brand-muted">
+                  Watch one real booking move through the whole loop: check the
+                  brief, pick a tutor and a valid time, record the outcome,
+                  share feedback and follow up.
+                </p>
+              </div>
+              <ol className="grid max-w-md gap-2 text-sm font-semibold text-brand-navy sm:grid-cols-2 lg:max-w-sm lg:grid-cols-1">
+                {[
+                  "Check the brief and apply wording",
+                  "Pick Priya and a valid slot",
+                  "Priya records the outcome",
+                  "Mia answers Partly and asks for follow-up",
+                  "Admin reviews trends and marks contact",
+                ].map((step, index) => (
+                  <li key={step} className="flex items-center gap-2.5">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[0.68rem] font-extrabold text-brand-lime">
+                      {index + 1}
+                    </span>
+                    {step}
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            <div className="mt-10">
+              <DemoVideo
+                src="/media/contour-demo.mp4"
+                poster="/media/contour-demo-poster.jpg"
+                durationLabel="40-second"
+              />
+            </div>
+            <p className="mt-4 text-xs font-medium text-brand-muted">
+              Recorded from the live app with local demo data. No voiceover.
+            </p>
+          </div>
+        </section>
+
+        {/* How it works: five concrete product behaviours across the loop. */}
         <section
           id="how-it-works"
           aria-labelledby="how-heading"
@@ -444,25 +536,28 @@ export default async function HomePage() {
                   id="how-heading"
                   className="mt-4 text-[2rem] leading-[1.04] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]"
                 >
-                  Built for students.{" "}
-                  <span className="highlight-block">Scoped by role</span> for staff.
+                  One consultation loop.{" "}
+                  <span className="highlight-block">Scoped by role</span> for
+                  staff.
                 </h2>
               </div>
               <p className="max-w-sm text-[0.95rem] leading-relaxed text-brand-muted lg:pb-1.5">
-                Students book and manage their own consultations. Tutors see
-                only their assigned sessions, while coordinators and admins run
-                operations through audited workflows.
+                Students book, manage and feed back. Tutors record outcomes and
+                keep private notes. Coordinators and admins run the schedule,
+                follow-ups and audit trail.
               </p>
             </div>
 
-            <div className="mt-10 grid gap-5 md:grid-cols-3">
+            <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
               {FEATURE_CARDS.map((card, index) => {
                 const Icon = card.icon;
                 return (
                   <article
                     key={card.id}
                     id={card.id}
-                    className="group flex scroll-mt-28 flex-col rounded-[2rem] border border-brand-line/85 bg-white p-6 shadow-[0_22px_55px_-46px_rgba(12,49,102,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-navy/15 hover:shadow-[0_28px_60px_-42px_rgba(12,49,102,0.42)] sm:p-7"
+                    className={`group flex scroll-mt-28 flex-col rounded-[2rem] border border-brand-line/85 bg-white p-6 shadow-[0_22px_55px_-46px_rgba(12,49,102,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-navy/15 hover:shadow-[0_28px_60px_-42px_rgba(12,49,102,0.42)] sm:p-7 ${
+                      index < 3 ? "lg:col-span-2" : "lg:col-span-3"
+                    } ${index === 4 ? "md:col-span-2 lg:col-span-3" : ""}`}
                   >
                     <div className="flex items-center justify-between">
                       <span
@@ -493,7 +588,11 @@ export default async function HomePage() {
                     <span
                       aria-hidden="true"
                       className={`mt-6 h-1 w-10 rounded-full transition-all duration-300 group-hover:w-16 ${
-                        index === 1 ? "bg-brand-lime" : index === 2 ? "bg-brand-sky" : "bg-brand-blue"
+                        index === 0 || index === 4
+                          ? "bg-brand-blue"
+                          : index === 1 || index === 3
+                            ? "bg-brand-lime"
+                            : "bg-brand-sky"
                       }`}
                     />
                   </article>
@@ -524,10 +623,11 @@ export default async function HomePage() {
                   id="closing-heading"
                   className="mt-5 max-w-[16ch] text-[2.1rem] leading-[1.02] font-extrabold tracking-[-0.04em] text-balance sm:text-[2.8rem] lg:text-[3.2rem]"
                 >
-                  Book your next consultation in four fields.
+                  Book your next consultation with confidence.
                 </h2>
                 <p className="mt-5 max-w-[42ch] text-[0.98rem] leading-relaxed text-brand-cream/80">
-                  Create a student account to book and manage consultations.
+                  Create a student account to check your brief, book with a
+                  tutor, give feedback and manage every consultation.
                 </p>
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <Button
@@ -565,15 +665,21 @@ export default async function HomePage() {
           <div>
             <BrandLogo />
             <p className="mt-3 max-w-md text-sm leading-relaxed text-brand-muted">
-              Consultation booking and management for Contour students. An
-              independent mini-LMS assessment project built with Next.js,
-              Supabase and shadcn/ui.
+              Consultation booking, tutor operations and student feedback for
+              Contour students and staff. An independent mini-LMS assessment
+              project built with Next.js, Supabase and shadcn/ui.
             </p>
           </div>
           <nav
             aria-label="Footer"
             className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold text-brand-navy"
           >
+            <a
+              href="#demo"
+              className="rounded-md underline-offset-4 transition-colors hover:text-brand-blue-ink hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              Demo
+            </a>
             <a
               href="#how-it-works"
               className="rounded-md underline-offset-4 transition-colors hover:text-brand-blue-ink hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"

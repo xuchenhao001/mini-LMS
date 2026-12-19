@@ -876,6 +876,7 @@ export type Database = {
       tutor_time_off: {
         Row: {
           created_at: string;
+          decision_note: string | null;
           ends_at: string;
           id: string;
           kind: string;
@@ -890,6 +891,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          decision_note?: string | null;
           ends_at: string;
           id?: string;
           kind?: string;
@@ -903,6 +905,7 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          decision_note?: string | null;
           ends_at?: string;
           id?: string;
           kind?: string;
@@ -977,7 +980,11 @@ export type Database = {
         };
         Returns: string;
       };
-      admin_list_people: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_get_person: { Args: { p_user_id: string }; Returns: Json };
+      admin_list_people: {
+        Args: { p_limit?: number; p_offset?: number; p_query?: string; p_scope?: string };
+        Returns: Json;
+      };
       admin_set_display_name: {
         Args: { p_display_name: string; p_user_id: string };
         Returns: undefined;
@@ -1012,16 +1019,6 @@ export type Database = {
         };
       };
       cancel_tutor_leave: { Args: { p_leave_id: string }; Returns: undefined };
-      consultation_status_counts: {
-        Args: Record<PropertyKey, never>;
-        Returns: {
-          cancelled: number;
-          completed: number;
-          no_show: number;
-          scheduled: number;
-          total: number;
-        }[];
-      };
       consume_rate_limit: { Args: { p_action: string }; Returns: boolean };
       dismiss_my_feedback_invite: { Args: { p_consultation_id: string }; Returns: boolean };
       enqueue_feedback_reminders: { Args: Record<PropertyKey, never>; Returns: number };
@@ -1030,23 +1027,7 @@ export type Database = {
         Returns: boolean;
       };
       flag_tutor_future_sessions: { Args: { p_note: string; p_tutor_id: string }; Returns: number };
-      get_cover_queue: {
-        Args: Record<PropertyKey, never>;
-        Returns: {
-          assigned_tutor_id: string;
-          assigned_tutor_name: string;
-          consultation_id: string;
-          duration_minutes: number;
-          ends_at: string;
-          handoff_created_at: string;
-          handoff_id: string;
-          note: string;
-          reason: string;
-          scheduled_at: string;
-          student_name: string;
-          time_zone: string;
-        }[];
-      };
+      get_admin_consultation: { Args: { p_consultation_id: string }; Returns: Json };
       get_feedback_analytics: { Args: { p_days?: number; p_tutor_id?: string }; Returns: Json };
       get_feedback_case: { Args: { p_feedback_id: string }; Returns: Json };
       get_idempotent_booking: {
@@ -1073,6 +1054,10 @@ export type Database = {
           isOneToOne: false;
           isSetofReturn: true;
         };
+      };
+      get_leave_impact: {
+        Args: { p_ends_at: string; p_starts_at: string; p_tutor_id: string };
+        Returns: Json;
       };
       get_my_access: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_availability: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -1119,8 +1104,33 @@ export type Database = {
       has_permission: { Args: { p_permission: string }; Returns: boolean };
       has_role: { Args: { p_role: string }; Returns: boolean };
       is_active_tutor: { Args: { p_user_id: string }; Returns: boolean };
-      list_audit_events: { Args: { p_limit?: number; p_offset?: number }; Returns: Json };
+      list_admin_consultations: {
+        Args: {
+          p_from?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_query?: string;
+          p_sort?: string;
+          p_status?: string;
+          p_to?: string;
+          p_tutor_id?: string;
+        };
+        Returns: Json;
+      };
+      list_audit_events: {
+        Args: {
+          p_action?: string;
+          p_entity_type?: string;
+          p_from?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_query?: string;
+          p_to?: string;
+        };
+        Returns: Json;
+      };
       list_bookable_tutors: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_cover_queue: { Args: { p_limit?: number; p_offset?: number }; Returns: Json };
       list_feedback_responses: {
         Args: {
           p_days?: number;
@@ -1132,26 +1142,23 @@ export type Database = {
         Returns: Json;
       };
       list_leave_requests: {
-        Args: Record<PropertyKey, never>;
-        Returns: {
-          created_at: string;
-          ends_at: string;
-          id: string;
-          kind: string;
-          note: string;
-          reviewed_at: string;
-          reviewed_by_email: string;
-          starts_at: string;
-          status: string;
-          tutor_email: string;
-          tutor_id: string;
-          tutor_name: string;
-        }[];
+        Args: {
+          p_from?: string;
+          p_kind?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_status?: string;
+          p_tab?: string;
+          p_to?: string;
+          p_tutor_id?: string;
+        };
+        Returns: Json;
       };
       list_my_time_off: {
-        Args: Record<PropertyKey, never>;
+        Args: { p_limit?: number; p_offset?: number };
         Returns: {
           created_at: string;
+          decision_note: string;
           ends_at: string;
           id: string;
           kind: string;
@@ -1318,7 +1325,10 @@ export type Database = {
         };
       };
       reveal_feedback_student: { Args: { p_feedback_id: string; p_reason: string }; Returns: Json };
-      review_tutor_leave: { Args: { p_decision: string; p_leave_id: string }; Returns: undefined };
+      review_tutor_leave: {
+        Args: { p_decision: string; p_leave_id: string; p_note?: string };
+        Returns: Json;
+      };
       revoke_role: { Args: { p_role_code: string; p_user_id: string }; Returns: undefined };
       save_consultation_feedback: {
         Args: {

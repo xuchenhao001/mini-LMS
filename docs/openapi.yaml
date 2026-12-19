@@ -853,9 +853,68 @@ paths:
           description: Validation error.
         "429":
           description: Rate limit exhausted.
+  /admin/leave/impact:
+    get:
+      summary: Preview the future sessions affected by a leave range
+      description: |
+        Requires `leave.review`. Returns the future scheduled consultations
+        that overlap the range, how many already have open cover requests, and
+        how many new cover requests approval or direct recording would open.
+      parameters:
+        - name: tutorId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: startsAt
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+        - name: endsAt
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Affected session preview.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing leave review permission.
+        "404":
+          description: Tutor not found.
+        "422":
+          description: Invalid range or identifiers.
   /admin/leave/{id}:
     patch:
       summary: Approve or decline a pending tutor leave request
+      description: |
+        Requires `leave.review`. Approving opens cover requests for every
+        affected future scheduled consultation. Declining requires a reason,
+        which is stored as the decision note and included in the tutor's
+        notification and leave history. Returns the decision, note and number
+        of cover requests opened.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [approved, declined]
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Required when decision is declined.
       responses:
         "200":
           description: Leave reviewed.
@@ -868,9 +927,34 @@ paths:
         "409":
           description: Leave request already reviewed.
         "422":
-          description: Validation error.
+          description: Validation error, including a missing decline reason.
         "429":
           description: Rate limit exhausted.
+  /admin/cover/candidates:
+    get:
+      summary: List replacement tutor eligibility for one cover request
+      description: |
+        Requires `cover.manage` or `assignment.manage`. Loaded on demand when a
+        cover request is opened so the queue page does not fan out one candidate
+        lookup per visible row. Eligibility is re-checked by the assignment RPC.
+      parameters:
+        - name: consultationId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Eligible and unavailable replacement tutors.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing cover or assignment permission.
+        "404":
+          description: Consultation not found.
+        "422":
+          description: Invalid consultation id.
   /admin/feedback/export:
     get:
       summary: Export the aggregated feedback summary as CSV
@@ -970,7 +1054,7 @@ paths:
         last admin cannot be revoked. Every change is audited.
       responses:
         "200":
-          description: Person updated.
+          description: Person updated; response includes the refreshed person record (or null if it could not be re-read).
         "401":
           description: Not signed in.
         "403":
