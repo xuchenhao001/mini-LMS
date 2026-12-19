@@ -354,6 +354,76 @@ components:
             id:
               type: string
               format: uuid
+    FeedbackOutcome:
+      type: string
+      enum: [solved, partly, not_solved]
+    FeedbackReasonCode:
+      type: string
+      enum:
+        - clear_explanation
+        - practical_steps
+        - answered_questions
+        - felt_heard
+        - not_everything_covered
+        - next_steps_unclear
+        - need_another_session
+        - still_stuck
+        - wrong_issue
+        - explanation_didnt_click
+        - ran_out_of_time
+        - didnt_feel_heard
+        - technical_issue
+    FeedbackResolutionCode:
+      type: string
+      enum: [rebooked, answered_by_email, referred, no_response, other]
+    SaveFeedbackInput:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: "#/components/schemas/FeedbackOutcome"
+        reasonCodes:
+          type: array
+          maxItems: 4
+          default: []
+          items:
+            $ref: "#/components/schemas/FeedbackReasonCode"
+        comment:
+          type: string
+          maxLength: 1000
+        followUpRequested:
+          type: boolean
+          default: false
+    FeedbackTriageAction:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum:
+            - claim
+            - contacted
+            - resolve
+            - close
+            - add_note
+            - flag
+            - unflag
+            - void
+            - reveal
+        resolutionCode:
+          $ref: "#/components/schemas/FeedbackResolutionCode"
+        note:
+          type: string
+          maxLength: 1000
+        body:
+          type: string
+          maxLength: 2000
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 300
 security:
   - cookieAuth: []
 paths:
@@ -575,6 +645,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /consultations/{id}/feedback:
+    put:
+      summary: Submit or edit feedback on a completed consultation
+      description: |
+        Student-only endpoint for the question "Did this consultation solve
+        your problem?". The database checks ownership, a completed status, the
+        14-day response window and the 7-day edit window. Follow-up requests only
+        accept Partly or Not yet. Rate limit: 30/hour.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveFeedbackInput"
+      responses:
+        "200":
+          description: Saved feedback, returned without exposing it to tutors.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+        "400":
+          description: Malformed JSON.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing feedback.submit.own or cross-origin.
+        "404":
+          description: Consultation not found or not owned by the caller.
+        "409":
+          description: Consultation not completed, window closed, already edited, or voided.
+        "422":
+          description: Invalid outcome, reason codes, comment or follow-up choice.
+        "429":
+          description: Per-user feedback quota exhausted (30/hour).
+        "500":
+          description: Server error.
+  /consultations/{id}/feedback/dismiss:
+    post:
+      summary: Dismiss a pending feedback prompt
+      description: |
+        Hides the caller's pending prompt for one consultation. It does not
+        submit feedback or close the feedback page. Rate limit: 30/hour.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Whether a pending prompt was dismissed.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Cross-origin request or missing student permission.
+        "404":
+          description: Invalid consultation id.
+        "429":
+          description: Rate limit exhausted.
   /consultations/{id}/assignment:
     post:
       summary: Assign or reassign a scheduled consultation to a tutor
@@ -726,6 +871,95 @@ paths:
           description: Validation error.
         "429":
           description: Rate limit exhausted.
+  /admin/feedback/export:
+    get:
+      summary: Export the aggregated feedback summary as CSV
+      description: |
+        Requires `feedback.analytics.read`. Returns one row per tutor with
+        response counts, outcome counts (blank when suppressed under five
+        responses) and active follow-ups. Never includes comments, student
+        identities or individual responses.
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            enum: [30, 90, 365]
+            default: 90
+        - name: tutorId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: CSV summary attachment.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing feedback.analytics.read.
+        "422":
+          description: Invalid tutor id.
+        "500":
+          description: Server error.
+  /admin/feedback/{id}:
+    patch:
+      summary: Triage a feedback response or follow-up case
+      description: |
+        Requires `feedback.triage`. Body action is one of claim, contacted,
+        resolve, close, add_note, flag, unflag, void or reveal. Transition
+        rules, identity masking and audit events live in the database RPCs.
+        Rate limit: 240/hour.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackTriageAction"
+      responses:
+        "200":
+          description: Updated case, note or revealed student identity.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControl"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+        "400":
+          description: Malformed JSON.
+        "401":
+          description: Not signed in.
+        "403":
+          description: Missing feedback.triage or cross-origin.
+        "404":
+          description: Feedback not found.
+        "409":
+          description: Invalid transition, already voided or closed.
+        "422":
+          description: Invalid action or missing resolution/reason.
+        "429":
+          description: Per-user triage quota exhausted (240/hour).
+        "500":
+          description: Server error.
   /admin/people:
     patch:
       summary: Manage roles, tutor activation and display names

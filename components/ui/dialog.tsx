@@ -83,7 +83,9 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      // Reserve the top-right close-button column so headers can place badges
+      // at the trailing edge without colliding with the close control.
+      className={cn("flex flex-col gap-2 pr-10", className)}
       {...props}
     />
   )

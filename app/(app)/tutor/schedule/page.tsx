@@ -42,11 +42,11 @@ export default async function TutorSchedulePage({
   const schedule = await getTutorSchedule(supabase, range.fromIso, range.toIso);
 
   return (
-    <div className="space-y-7">
+    <div data-workspace="wide" className="space-y-7">
       <header className="enter-rise flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
             Tutor workspace
           </p>
           <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
@@ -58,7 +58,7 @@ export default async function TutorSchedulePage({
             note or request cover.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
           <Button asChild variant="outline" className="h-11 border-brand-navy/15 bg-white">
             <Link href="/tutor/availability">
               <Clock className="size-4" aria-hidden="true" />

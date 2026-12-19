@@ -150,7 +150,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
       <section
         aria-label="Consultation summary"
-        className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5"
+        className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-5"
       >
         {summary.map((item) => {
           const Icon = item.icon;
@@ -232,7 +232,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         ) : (
           <>
             <div>
-              <Table className="min-w-[920px]">
+              <Table label="Consultation register" className="min-w-[920px]">
                 <TableHeader>
                   <TableRow className="border-brand-line/80 bg-brand-sand/45 hover:bg-brand-sand/45">
                     <TableHead className="h-11 px-5 text-xs font-bold text-brand-navy sm:px-6">
@@ -263,7 +263,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                           {consultation.first_name} {consultation.last_name}
                         </p>
                         <p
-                          className="mt-1 font-mono text-[0.7rem] text-brand-muted"
+                          className="mt-1 font-mono text-xs text-brand-muted"
                           title={consultation.student_id}
                         >
                           ID {consultation.student_id.slice(0, 8)}…

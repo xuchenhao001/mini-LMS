@@ -752,15 +752,16 @@ select ok(
   'completed consultations cannot be rescheduled'
 );
 
--- Student A sees the notification generated for their tutor? No — own inbox only.
+-- Student A sees only their own notification: completing a consultation
+-- creates one feedback invitation in their inbox, never the tutor's notices.
 select is(
   (
     select count(*)::int
     from public.notifications
     where user_id = 'aaaaaaaa-0000-4000-8000-000000000001'
   ),
-  0,
-  'student only sees their own notifications'
+  1,
+  'student sees only their own feedback invitation notification'
 );
 
 reset role;

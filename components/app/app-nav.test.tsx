@@ -40,6 +40,7 @@ describe("AppNav role-scoped navigation", () => {
     expect(screen.getAllByRole("link", { name: "My schedule" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Availability" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Leave & cover" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Student feedback" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "All consultations" })).toBeNull();
     expect(screen.queryByRole("link", { name: "People & roles" })).toBeNull();
     expect(screen.getAllByText("Tutor").length).toBeGreaterThan(0);
@@ -58,6 +59,7 @@ describe("AppNav role-scoped navigation", () => {
     expect(screen.getAllByRole("link", { name: "Team schedule" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Cover queue" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Leave requests" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Student feedback" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "People & roles" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Audit log" })).toBeNull();
@@ -76,6 +78,7 @@ describe("AppNav role-scoped navigation", () => {
     expect(screen.getAllByRole("link", { name: "People & roles" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Settings" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Audit log" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Student feedback" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Book consultation" }).length).toBeGreaterThan(0);
     const notificationLink = screen.getAllByRole("link", { name: /Notifications/ })[0];
     expect(within(notificationLink).getByText("3")).toBeInTheDocument();
@@ -94,6 +97,7 @@ describe("AppNav role-scoped navigation", () => {
     );
     expect(screen.getAllByRole("link", { name: "Dashboard" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "Book consultation" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Student feedback" })).toBeNull();
     const notificationLink = screen.getAllByRole("link", { name: "Notifications" })[0];
     expect(within(notificationLink).queryByText("0")).toBeNull();
   });

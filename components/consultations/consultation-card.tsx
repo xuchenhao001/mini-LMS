@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
@@ -8,6 +9,7 @@ import {
   CalendarX2,
   Loader2,
   Lock,
+  MessageSquareText,
   Users,
   X,
 } from "lucide-react";
@@ -16,6 +18,8 @@ import { toast } from "sonner";
 import { DateTimePicker, validatePickerValue } from "@/components/consultations/date-time-picker";
 import { LocalDateBadge, LocalDateTime } from "@/components/consultations/local-date-time";
 import { StatusBadge } from "@/components/consultations/status-badge";
+import { FeedbackOutcomeBadge } from "@/components/feedback/outcome-badge";
+import type { MyFeedbackSummary } from "@/lib/feedback/types";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -56,10 +60,14 @@ export function ConsultationCard({
   consultation,
   policy,
   tutor,
+  feedback,
+  feedbackInviteOpen = false,
 }: {
   consultation: Consultation;
   policy: SchedulingPolicy;
   tutor?: BookingTutor;
+  feedback?: Pick<MyFeedbackSummary, "outcome" | "editable" | "voided_at">;
+  feedbackInviteOpen?: boolean;
 }) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
@@ -94,11 +102,9 @@ export function ConsultationCard({
 
   const dateTone = isCancelled
     ? "bg-brand-sand text-brand-muted"
-    : isCompleted
-      ? "bg-brand-lime/75 text-brand-navy"
-      : consultation.status === "no_show"
-        ? "bg-brand-sand text-status-cancelled"
-        : "bg-brand-sky-soft text-brand-navy";
+    : consultation.status === "no_show"
+      ? "bg-brand-sand text-status-cancelled"
+      : "bg-brand-sky-soft text-brand-navy";
 
   function openReschedule() {
     if (pendingAction) return;
@@ -238,27 +244,69 @@ export function ConsultationCard({
               {consultation.duration_minutes} min
             </span>
             {tutor ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs font-semibold text-brand-navy">
-                <Users className="size-3" aria-hidden="true" />
-                {tutor.display_name}
+              <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs font-semibold text-brand-navy">
+                <Users className="size-3 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {tutor.display_name}
+                </span>
               </span>
             ) : null}
           </p>
 
           {!isScheduled ? (
-            <p className="mt-5 flex items-start gap-2.5 rounded-2xl bg-brand-sand/60 px-3.5 py-3 text-sm leading-relaxed text-brand-muted">
-              <Lock
-                className="mt-0.5 size-4 shrink-0 text-brand-muted/80"
-                aria-hidden="true"
-              />
-              <span>
-                {isCancelled
-                  ? "Cancelled consultations are kept for history and cannot be changed. Book a new consultation if you need another time."
-                  : consultation.status === "no_show"
-                    ? "Your tutor recorded this consultation as a no-show. It is closed and kept for history."
-                    : "Your tutor marked this consultation as completed. It is closed and kept for history."}
-              </span>
-            </p>
+            <div className="mt-5">
+              <p className="flex items-start gap-2.5 rounded-2xl bg-brand-sand/60 px-3.5 py-3 text-sm leading-relaxed text-brand-muted">
+                <Lock
+                  className="mt-0.5 size-4 shrink-0 text-brand-muted/80"
+                  aria-hidden="true"
+                />
+                <span>
+                  {isCancelled
+                    ? "Cancelled consultations are kept for history and cannot be changed. Book a new consultation if you need another time."
+                    : consultation.status === "no_show"
+                      ? "Your tutor recorded this consultation as a no-show. It is closed and kept for history."
+                      : "Your tutor marked this consultation as completed. It is closed and kept for history."}
+                </span>
+              </p>
+              {isCompleted && (feedback || feedbackInviteOpen) ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  {feedback ? (
+                    <>
+                      <span className="inline-flex flex-wrap items-center gap-2 text-sm text-brand-muted">
+                        You said:
+                        <FeedbackOutcomeBadge outcome={feedback.outcome} />
+                      </span>
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="text-brand-blue-ink hover:bg-brand-sky-soft"
+                      >
+                        <Link href={`/feedback/${consultation.id}`}>
+                          {feedback.voided_at
+                            ? "View feedback"
+                            : feedback.editable
+                              ? "View or edit feedback"
+                              : "View your feedback"}
+                        </Link>
+                      </Button>
+                    </>
+                  ) : feedbackInviteOpen ? (
+                    <Button
+                      asChild
+                      variant="outline"
+                      size="sm"
+                      className="border-brand-navy/15 bg-white"
+                    >
+                      <Link href={`/feedback/${consultation.id}`}>
+                        <MessageSquareText className="size-4" aria-hidden="true" />
+                        Give feedback
+                      </Link>
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           ) : (
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <Button

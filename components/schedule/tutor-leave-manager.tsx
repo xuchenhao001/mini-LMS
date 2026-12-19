@@ -22,7 +22,7 @@ import type { SchedulingPolicy } from "@/lib/scheduling/policy";
 
 const STATUS_STYLES: Record<string, string> = {
   requested: "bg-amber-50 text-amber-800 ring-amber-200",
-  approved: "bg-brand-lime/70 text-brand-navy ring-brand-navy/10",
+  approved: "bg-brand-sky-soft text-brand-navy ring-brand-blue/20",
   declined: "bg-brand-sand text-status-cancelled ring-status-cancelled-ring/40",
   cancelled: "bg-brand-sand text-brand-muted ring-brand-line",
 };

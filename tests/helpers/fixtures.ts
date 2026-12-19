@@ -29,6 +29,8 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.consultationBookOwn,
     PERMISSIONS.consultationReadOwn,
     PERMISSIONS.consultationManageOwn,
+    PERMISSIONS.feedbackReadOwn,
+    PERMISSIONS.feedbackSubmitOwn,
   ],
   tutor: [
     PERMISSIONS.consultationReadAssigned,
@@ -38,12 +40,14 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.leaveRequestOwn,
     PERMISSIONS.coverRequestOwn,
     PERMISSIONS.notesManageOwn,
+    PERMISSIONS.feedbackReadTutorSummary,
   ],
   coordinator: [
     PERMISSIONS.teamScheduleRead,
     PERMISSIONS.leaveReview,
     PERMISSIONS.assignmentManage,
     PERMISSIONS.coverManage,
+    PERMISSIONS.feedbackTriage,
   ],
   admin: [
     PERMISSIONS.consultationReadAll,
@@ -53,6 +57,8 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.leaveReview,
     PERMISSIONS.assignmentManage,
     PERMISSIONS.coverManage,
+    PERMISSIONS.feedbackTriage,
+    PERMISSIONS.feedbackAnalyticsRead,
     PERMISSIONS.roleManage,
     PERMISSIONS.settingsManage,
     PERMISSIONS.auditRead,

@@ -168,3 +168,35 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Workspace width is opted into per page on the page root:
+   <div data-workspace="wide">. Standard pages stay at max-w-5xl. */
+.workspace-frame:has([data-workspace="wide"]) .workspace-shell,
+.workspace-frame:has([data-workspace="wide"]) .workspace-footer {
+  max-width: 80rem;
+}
+
+/* Touch devices get 44px targets without inflating desktop density.
+   `.ui-button` deliberately persists through Radix Slot composition, where
+   `data-slot` is replaced by the trigger's own slot name (sheet-trigger, etc.). */
+@media (pointer: coarse) {
+  .ui-button,
+  [data-slot="button"] {
+    min-height: 2.75rem;
+  }
+
+  .ui-button:is([data-size="icon"], [data-size="icon-sm"]),
+  [data-slot="button"]:is([data-size="icon"], [data-size="icon-sm"]) {
+    min-width: 2.75rem;
+  }
+
+  .touch-target {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select {
+    min-height: 2.75rem;
+  }
+}

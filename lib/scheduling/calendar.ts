@@ -1,4 +1,4 @@
-import { instantToLocalStart, localStartToInstant } from "@/lib/scheduling/zoned";
+import { localStartToInstant } from "@/lib/scheduling/zoned";
 
 export type CalendarView = "week" | "month";
 
@@ -275,13 +275,62 @@ export function formatCalendarTime(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
-export function instantToDateAndTime(
-  iso: string,
+function splitTimeLabel(label: string): { clock: string; period: string } {
+  const normalized = label.replace(/[\u00a0\u202f]/g, " ").trim();
+  const match = /^(.*?)\s*([ap]m)$/i.exec(normalized);
+  if (!match) return { clock: normalized, period: "" };
+  return { clock: match[1], period: match[2].toLowerCase() };
+}
+
+function formatClockRange(startLabel: string, endLabel: string): string {
+  const start = splitTimeLabel(startLabel);
+  const end = splitTimeLabel(endLabel);
+  // A non-breaking space keeps the clock and its am/pm marker on one line.
+  if (start.period && start.period === end.period) {
+    return `${start.clock}–${end.clock}\u00a0${end.period}`;
+  }
+  const startText = start.period
+    ? `${start.clock}\u00a0${start.period}`
+    : start.clock;
+  const endText = end.period ? `${end.clock}\u00a0${end.period}` : end.clock;
+  return `${startText}–${endText}`;
+}
+
+/**
+ * Formats a start/end instant as a compact 12-hour range in the organisation
+ * timezone, e.g. "5:00–6:00 pm" or "11:30 am–1:00 pm".
+ */
+export function formatCalendarTimeRange(
+  startIso: string,
+  endIso: string,
   timeZone: string,
-): { date: string; time: string } {
-  const local = instantToLocalStart(iso, timeZone);
-  if (!local) return { date: "", time: "" };
-  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+): string {
+  return formatClockRange(
+    formatCalendarTime(startIso, timeZone),
+    formatCalendarTime(endIso, timeZone),
+  );
+}
+
+/** Formats a local "HH:mm" value as a 12-hour clock time, e.g. "8:00 am". */
+export function formatCalendarTimeOfDay(value: string): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (!match) return value;
+  const instant = new Date(
+    Date.UTC(2000, 0, 1, Number(match[1]), Number(match[2])),
+  );
+  return new Intl.DateTimeFormat("en-AU", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(instant);
+}
+
+/** Formats an availability window in a local "HH:mm" form, e.g. "8:00 am–8:00 pm". */
+export function formatCalendarTimeWindow(start: string, end: string): string {
+  return formatClockRange(
+    formatCalendarTimeOfDay(start),
+    formatCalendarTimeOfDay(end),
+  );
 }
 
 export function dateAndTimeToInstant(

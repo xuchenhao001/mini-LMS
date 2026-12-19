@@ -129,7 +129,7 @@ export function CoverQueueManager({
                   ))}
                 </select>
                 {unavailable.length > 0 ? (
-                  <p className="mt-1 text-[0.7rem] leading-snug text-brand-muted">
+                  <p className="mt-1 text-xs leading-snug text-brand-muted">
                     Unavailable:{" "}
                     {unavailable
                       .map(

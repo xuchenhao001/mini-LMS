@@ -59,7 +59,7 @@ export default async function NewConsultationPage() {
         </Link>
 
         <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
           New booking
         </p>
         <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
@@ -112,7 +112,7 @@ export default async function NewConsultationPage() {
                 <li key={step.title} className="flex gap-3.5">
                   <span className="relative flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-brand-lime">
                     <Icon className="size-4.5" aria-hidden="true" />
-                    <span className="absolute -top-1.5 -left-1.5 flex size-4.5 items-center justify-center rounded-full bg-brand-lime text-[0.62rem] font-extrabold text-brand-navy">
+                    <span className="absolute -top-1.5 -left-1.5 flex size-4.5 items-center justify-center rounded-full bg-brand-lime text-xs leading-none font-extrabold text-brand-navy">
                       {index + 1}
                     </span>
                   </span>

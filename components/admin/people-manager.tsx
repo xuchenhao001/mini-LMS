@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -68,16 +69,21 @@ export function PeopleManager({ data }: { data: PeopleData }) {
                 <p className="mt-0.5 truncate text-sm text-brand-muted">
                   {person.email ?? "No email"}
                 </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {person.roles.map((role) => (
                     <span
                       key={role}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-brand-sky-soft px-2.5 py-1 text-xs font-bold text-brand-navy"
+                      className="inline-flex items-center gap-1 rounded-full bg-brand-sky-soft py-0.5 pr-1 pl-2.5 text-xs font-bold text-brand-navy"
                     >
                       {roleLabel(role)}
                       <button
                         type="button"
                         aria-label={`Revoke ${roleLabel(role)} from ${person.display_name}`}
+                        title={
+                          role === "admin" && isLastAdmin
+                            ? "The last admin cannot be removed"
+                            : `Revoke ${roleLabel(role)}`
+                        }
                         disabled={
                           pending !== null ||
                           (role === "admin" && isLastAdmin)
@@ -88,9 +94,9 @@ export function PeopleManager({ data }: { data: PeopleData }) {
                             role,
                           })
                         }
-                        className="rounded-full text-brand-muted hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
+                        className="touch-target inline-flex size-6 items-center justify-center rounded-full text-brand-muted transition-colors hover:bg-white hover:text-destructive focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        ×
+                        <X className="size-3.5" aria-hidden="true" />
                       </button>
                     </span>
                   ))}
@@ -98,7 +104,7 @@ export function PeopleManager({ data }: { data: PeopleData }) {
                     <span
                       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
                         person.tutor_active
-                          ? "bg-brand-lime/70 text-brand-navy"
+                          ? "bg-brand-sky-soft text-brand-navy ring-1 ring-brand-blue/15"
                           : "bg-brand-sand text-status-cancelled"
                       }`}
                     >

@@ -196,7 +196,7 @@ export function DateTimePicker({
                 ? `Available times · ${selectedDateString}`
                 : "Choose a date, then a time"}
             </span>
-            <span className="rounded-full bg-brand-sky-soft px-2 py-0.5 text-[0.68rem] font-bold text-brand-navy">
+            <span className="rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs font-bold text-brand-navy">
               {abbreviatedZone || policy.timeZone}
             </span>
           </div>
@@ -242,7 +242,7 @@ export function DateTimePicker({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 border-t border-brand-line/70 bg-brand-cream/50 px-3 py-2 text-[0.7rem] leading-snug text-brand-muted">
+        <div className="flex items-center justify-between gap-3 border-t border-brand-line/70 bg-brand-cream/50 px-3 py-2 text-xs leading-snug text-brand-muted">
           <span>
             {policyHoursSummary(policy)} · {policy.timeZone}
           </span>

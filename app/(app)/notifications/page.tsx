@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 import { LocalDateTime } from "@/components/consultations/local-date-time";
 import { NotificationsReadButton } from "@/components/notifications/notifications-read-button";
@@ -34,7 +36,7 @@ export default async function NotificationsPage() {
       <header className="enter-rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
             Inbox
           </p>
           <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
@@ -52,8 +54,7 @@ export default async function NotificationsPage() {
         <div className="rounded-[1.9rem] border border-dashed border-brand-navy/20 bg-white/70 px-6 py-12 text-center">
           <h2 className="text-lg font-extrabold text-brand-navy">You&apos;re all caught up</h2>
           <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-brand-muted">
-            New notifications will appear here. Email delivery is handled by the
-            notification outbox worker when configured.
+            Updates about your consultations, leave and cover will appear here.
           </p>
         </div>
       ) : (
@@ -72,7 +73,7 @@ export default async function NotificationsPage() {
                   {notification.title}
                 </h2>
                 {!notification.read_at ? (
-                  <span className="rounded-full bg-brand-lime px-2 py-0.5 text-[0.65rem] font-extrabold text-brand-navy">
+                  <span className="rounded-full bg-brand-sky-soft px-2 py-0.5 text-xs leading-none font-extrabold text-brand-navy ring-1 ring-brand-blue/20">
                     New
                   </span>
                 ) : null}
@@ -80,12 +81,26 @@ export default async function NotificationsPage() {
               <p className="mt-1.5 text-sm leading-relaxed text-brand-muted">
                 {notification.body}
               </p>
-              <p className="mt-2 text-xs font-semibold text-brand-muted/80">
+              <p className="mt-2 text-xs font-semibold text-brand-muted">
                 <LocalDateTime
                   iso={notification.created_at}
                   timeZone={policy.timeZone}
                 />
               </p>
+              {notification.href ? (
+                <Link
+                  href={notification.href}
+                  className="touch-target mt-2 inline-flex items-center gap-1.5 rounded-full text-xs font-bold text-brand-blue-ink underline decoration-brand-blue/30 underline-offset-4 transition-colors hover:decoration-brand-blue-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+                >
+                  {notification.kind === "consultation.feedback_invite" ||
+                  notification.kind === "consultation.feedback_reminder"
+                    ? "Give feedback"
+                    : notification.kind === "feedback.follow_up_requested"
+                      ? "Open feedback case"
+                      : "Open"}
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              ) : null}
             </article>
           ))}
         </div>

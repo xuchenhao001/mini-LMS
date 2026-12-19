@@ -1,11 +1,20 @@
 import * as React from "react"
 import { cn } from "cn"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  label = "Table",
+  ...props
+}: React.ComponentProps<"table"> & {
+  label?: string
+}) {
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className="relative w-full overflow-x-auto focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
     >
       <table
         data-slot="table"

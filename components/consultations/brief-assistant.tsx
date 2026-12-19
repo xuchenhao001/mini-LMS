@@ -72,7 +72,7 @@ function TextWithCitations({
             href={citation.url}
             title={citation.title}
             aria-label={`Source ${number}: ${citation.title}`}
-            className="mx-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-sky-soft px-1.5 align-baseline text-[0.68rem] font-bold text-brand-blue-ink no-underline transition-colors hover:bg-brand-sky hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="mx-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-sky-soft px-1.5 align-baseline text-xs font-bold text-brand-blue-ink no-underline transition-colors hover:bg-brand-sky hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             [{number}]
           </a>
@@ -486,7 +486,7 @@ export function BriefAssistant({
                     >
                       <span
                         aria-hidden="true"
-                        className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-sky-soft text-[0.65rem] font-bold text-brand-navy no-underline"
+                        className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-sky-soft text-xs font-bold text-brand-navy no-underline"
                       >
                         {citation.number}
                       </span>
@@ -568,7 +568,7 @@ export function BriefAssistant({
             </div>
           ) : null}
 
-          <p className="text-[0.7rem] leading-relaxed text-brand-muted">
+          <p className="text-xs leading-relaxed text-brand-muted">
             AI suggestions can be wrong. Check the linked official sources or
             ask your tutor.
           </p>

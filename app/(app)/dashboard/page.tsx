@@ -12,6 +12,7 @@ import {
 
 import { ConsultationCard } from "@/components/consultations/consultation-card";
 import { PaginationNav } from "@/components/consultations/pagination-nav";
+import { PendingFeedbackPrompt } from "@/components/feedback/pending-feedback-prompt";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
@@ -22,6 +23,7 @@ import {
   totalPages,
 } from "@/lib/consultations/pagination";
 import type { Consultation } from "@/lib/consultations/types";
+import { getMyFeedbackState } from "@/lib/feedback/server";
 import { getBookableTutors } from "@/lib/operations/server";
 import { getSchedulingPolicy } from "@/lib/scheduling/server";
 
@@ -48,7 +50,7 @@ export default async function DashboardPage({
   // (student_consultation_status_counts) rather than the page rows, so summary
   // figures stay accurate beyond the page size — and admins visiting their own
   // dashboard do not see system-wide totals next to their personal list.
-  const [listResult, countsResult, policy, tutors] = await Promise.all([
+  const [listResult, countsResult, policy, tutors, feedbackState] = await Promise.all([
     supabase.rpc("list_student_consultations", {
       p_limit: DEFAULT_PAGE_SIZE,
       p_offset: offset,
@@ -56,8 +58,15 @@ export default async function DashboardPage({
     supabase.rpc("student_consultation_status_counts").single(),
     getSchedulingPolicy(supabase, "dashboard"),
     getBookableTutors(supabase),
+    getMyFeedbackState(supabase),
   ]);
   const tutorById = new Map(tutors.map((tutor) => [tutor.id, tutor]));
+  const pendingFeedbackIds = new Set(
+    feedbackState.pending.map((item) => item.consultation_id),
+  );
+  const feedbackByConsultation = new Map(
+    feedbackState.feedback.map((item) => [item.consultation_id, item]),
+  );
 
   if (listResult.error || countsResult.error) {
     console.error(
@@ -110,15 +119,16 @@ export default async function DashboardPage({
       <header className="enter-rise flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-brand-navy ring-1 ring-brand-line">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-lime" />
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-blue" />
             Student dashboard
           </p>
           <h1 className="mt-4 text-[2.1rem] leading-[1.05] font-extrabold tracking-[-0.04em] text-brand-navy sm:text-[2.6rem]">
             Your consultations
           </h1>
           <p className="mt-2.5 max-w-xl text-[0.98rem] leading-relaxed text-brand-muted">
-            Book a new time, mark a consultation complete, reschedule it or
-            cancel it. Changes show up here straight away.
+            Book a new time, give feedback after a completed consultation, or
+            reschedule and cancel your bookings. Changes show up here straight
+            away.
           </p>
         </div>
 
@@ -130,7 +140,9 @@ export default async function DashboardPage({
         </Button>
       </header>
 
-      <section aria-label="Consultation summary" className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <PendingFeedbackPrompt pending={feedbackState.pending} />
+
+      <section aria-label="Consultation summary" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         {summary.map((item) => {
           const Icon = item.icon;
           return (
@@ -194,10 +206,14 @@ export default async function DashboardPage({
               booking appears here so you can reschedule or cancel it, and your
               tutor records the outcome after the session.
             </p>
-            <Button asChild size="lg" className="mt-6 h-12 px-6 text-base">
+            <Button
+              asChild
+              size="lg"
+              className="mt-6 h-auto min-h-12 w-full max-w-full justify-center px-5 py-3 text-center text-sm leading-snug whitespace-normal sm:w-auto sm:px-6 sm:text-base"
+            >
               <Link href="/consultations/new">
                 Book your first consultation
-                <ArrowRight className="size-4" aria-hidden="true" />
+                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </Button>
           </div>
@@ -229,6 +245,8 @@ export default async function DashboardPage({
                       ? tutorById.get(consultation.assigned_tutor_id)
                       : undefined
                   }
+                  feedback={feedbackByConsultation.get(consultation.id)}
+                  feedbackInviteOpen={pendingFeedbackIds.has(consultation.id)}
                 />
               ))}
             </div>
