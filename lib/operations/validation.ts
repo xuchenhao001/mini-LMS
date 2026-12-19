@@ -81,8 +81,18 @@ export const reviewLeaveSchema = z
     decision: z.enum(["approved", "declined"], {
       error: "Choose approved or declined.",
     }),
+    note: noteSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.decision === "declined" && !value.note) {
+      context.addIssue({
+        code: "custom",
+        message: "Add a reason for declining leave.",
+        path: ["note"],
+      });
+    }
+  });
 
 export const tutorConsultationActionSchema = z.discriminatedUnion("action", [
   z

@@ -62,5 +62,18 @@ export async function PATCH(request: Request) {
     return jsonRpcError(error, "Could not update people. Try again.");
   }
 
-  return jsonOk({ updated: true });
+  const { data: person, error: readError } = await supabase.rpc(
+    "admin_get_person",
+    { p_user_id: input.userId },
+  );
+  if (readError) {
+    console.error(
+      "PATCH /api/admin/people follow-up read failed:",
+      readError.code,
+      readError.message,
+    );
+    return jsonOk({ person: null });
+  }
+
+  return jsonOk({ person });
 }

@@ -133,6 +133,19 @@ jobs:
           PLAYWRIGHT_SUPABASE_URL: http://127.0.0.1:54321
           PLAYWRIGHT_SUPABASE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
 
+      - name: Reset local data before the scale fixture
+        run: pnpm db:reset
+
+      - name: Seed the scale fixture
+        run: pnpm db:seed-scale
+
+      - name: Scale workspace browser tests
+        run: pnpm exec playwright test e2e/scale-collections.spec.ts
+        env:
+          RUN_SCALE_E2E: "1"
+          PLAYWRIGHT_SUPABASE_URL: http://127.0.0.1:54321
+          PLAYWRIGHT_SUPABASE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7.0.2

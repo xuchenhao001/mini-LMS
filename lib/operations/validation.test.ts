@@ -50,6 +50,24 @@ describe("operations validation schemas", () => {
     ).toBe(true);
     expect(adminCreateLeaveSchema.safeParse({ ...base, tutorId: "bad" }).success).toBe(false);
     expect(reviewLeaveSchema.safeParse({ decision: "approved" }).success).toBe(true);
+    expect(
+      reviewLeaveSchema.safeParse({
+        decision: "approved",
+        note: "Approved with cover arranged.",
+      }).success,
+    ).toBe(true);
+    expect(
+      reviewLeaveSchema.safeParse({ decision: "declined", note: "Too short notice." })
+        .success,
+    ).toBe(true);
+    expect(reviewLeaveSchema.safeParse({ decision: "declined" }).success).toBe(false);
+    expect(
+      reviewLeaveSchema.safeParse({ decision: "declined", note: "   " }).success,
+    ).toBe(false);
+    expect(
+      reviewLeaveSchema.safeParse({ decision: "approved", note: "x".repeat(501) })
+        .success,
+    ).toBe(false);
     expect(reviewLeaveSchema.safeParse({ decision: "maybe" }).success).toBe(false);
   });
 

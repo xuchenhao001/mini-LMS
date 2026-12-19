@@ -76,6 +76,9 @@ describe("CI/CD pipeline contract", () => {
       "if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_full_tests == true) }}",
     );
     expect(workflow).toContain("pnpm test:e2e");
+    expect(workflow).toContain("pnpm db:seed-scale");
+    expect(workflow).toContain("e2e/scale-collections.spec.ts");
+    expect(workflow).toContain('RUN_SCALE_E2E: "1"');
     expect(workflow).toContain("pnpm db:test");
     expect(workflow).toContain("pnpm test:integration");
     expect(workflow).not.toContain("Detect which suites to run");

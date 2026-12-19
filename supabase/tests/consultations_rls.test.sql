@@ -378,6 +378,18 @@ values
     'scheduled'
   );
 
+-- A second pending request, used to verify decline reasons and history filters.
+insert into public.tutor_time_off (id, tutor_id, starts_at, ends_at, kind, note, status)
+values (
+  'dddddddd-0000-4000-8000-000000000001',
+  'aaaaaaaa-0000-4000-8000-000000000004',
+  current_setting('test.d16')::timestamptz,
+  current_setting('test.d16')::timestamptz + interval '2 hours',
+  'planned',
+  'Decline reason fixture',
+  'requested'
+);
+
 -- ---------------------------------------------------------------------------
 -- Static privilege and seed checks
 -- ---------------------------------------------------------------------------
@@ -841,7 +853,7 @@ select ok(
 );
 select ok(
   pg_temp.error_of(
-    $$select * from public.get_cover_queue()$$
+    $$select * from public.list_cover_queue()$$
   ) like '42501:%',
   'tutor cannot view the cover queue'
 );
@@ -850,6 +862,34 @@ select ok(
     $$select * from public.get_team_schedule(now(), now() + interval '7 days')$$
   ) like '42501:%',
   'tutor cannot view the team schedule'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.get_leave_impact(
+        'aaaaaaaa-0000-4000-8000-000000000003', now(), now() + interval '1 hour'
+      )$$
+  ) like '42501:%',
+  'tutor cannot preview leave impact'
+);
+select ok(
+  pg_temp.error_of($$select public.list_leave_requests()$$) like '42501:%',
+  'tutor cannot list organisational leave requests'
+);
+select ok(
+  pg_temp.error_of($$select public.list_admin_consultations()$$) like '42501:%',
+  'tutor cannot read the admin consultation register'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.get_admin_consultation('bbbbbbbb-0000-4000-8000-000000000001')$$
+  ) like '42501:%',
+  'tutor cannot read an admin consultation detail'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.admin_get_person('aaaaaaaa-0000-4000-8000-000000000002')$$
+  ) like '42501:%',
+  'tutor cannot read admin person details'
 );
 
 select ok(
@@ -1068,7 +1108,7 @@ select ok(
   'coordinator can list tutors for operational filters'
 );
 select ok(
-  (select count(*)::int from public.list_leave_requests()) >= 1,
+  (select (public.list_leave_requests() ->> 'total')::int) >= 1,
   'coordinator can list pending leave requests'
 );
 
@@ -1091,16 +1131,48 @@ select ok(
   ),
   'approving leave opens a cover request for every affected future session'
 );
+select is(
+  (
+    public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000003',
+      current_setting('test.c7')::timestamptz - interval '30 minutes',
+      current_setting('test.c7')::timestamptz + interval '2 hours'
+    ) ->> 'session_count'
+  )::int,
+  1,
+  'impact preview counts overlapping future sessions'
+);
+select is(
+  (
+    public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000003',
+      current_setting('test.c7')::timestamptz - interval '30 minutes',
+      current_setting('test.c7')::timestamptz + interval '2 hours'
+    ) ->> 'affected_count'
+  )::int,
+  0,
+  'impact preview excludes sessions that already have open cover'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.review_tutor_leave(
+        pg_temp.leave_id('aaaaaaaa-0000-4000-8000-000000000003', 'approved'),
+        'approved'
+      )$$
+  ) like 'P0001:%already been reviewed%',
+  'a reviewed leave request cannot be reviewed again'
+);
 
 -- Cover queue and candidate eligibility.
 select ok(
-  (select count(*)::int from public.get_cover_queue()) >= 2,
+  (select jsonb_array_length(public.list_cover_queue() -> 'items')) >= 2,
   'cover queue lists open handoffs'
 );
 select ok(
   exists (
-    select 1 from public.get_cover_queue()
-    where consultation_id = 'bbbbbbbb-0000-4000-8000-000000000006'
+    select 1
+    from jsonb_array_elements(public.list_cover_queue() -> 'items') as item
+    where item ->> 'consultation_id' = 'bbbbbbbb-0000-4000-8000-000000000006'
   ),
   'cover queue includes the tutor-requested handoff'
 );
@@ -1195,6 +1267,107 @@ select ok(
   'direct sick leave flags the affected future session for cover'
 );
 
+-- Leave list and impact edge cases.
+select ok(
+  pg_temp.error_of($$select public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000004',
+      current_setting('test.d16')::timestamptz,
+      current_setting('test.d16')::timestamptz
+    )$$) like '22023:%',
+  'impact preview rejects a range whose end is not after its start'
+);
+select is(
+  pg_temp.error_of($$select public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000099',
+      now(),
+      now() + interval '1 hour'
+    )$$),
+  'P0002:Tutor not found.',
+  'impact preview rejects an unknown tutor'
+);
+select ok(
+  pg_temp.error_of($$select public.list_leave_requests(p_tab => 'bogus')$$) like '22023:%',
+  'leave list rejects an invalid tab'
+);
+select ok(
+  pg_temp.error_of($$select public.list_leave_requests(p_status => 'bogus')$$) like '22023:%',
+  'leave list rejects an invalid status'
+);
+select ok(
+  pg_temp.error_of($$select public.list_leave_requests(p_kind => 'bogus')$$) like '22023:%',
+  'leave list rejects an invalid leave type'
+);
+select ok(
+  pg_temp.error_of($$select public.list_leave_requests(
+      p_from => now(),
+      p_to => now() - interval '1 day'
+    )$$) like '22023:%',
+  'leave list rejects a reversed date window'
+);
+select is(
+  (public.list_leave_requests(p_limit => 500) ->> 'limit')::int,
+  100,
+  'leave list clamps oversized pages'
+);
+select is(
+  jsonb_array_length(
+    public.list_leave_requests(p_tab => 'pending', p_limit => 1) -> 'items'
+  ),
+  1,
+  'leave list bounds the returned page'
+);
+select is(
+  jsonb_array_length(
+    public.list_leave_requests(p_tab => 'pending', p_offset => 100) -> 'items'
+  ),
+  0,
+  'leave list returns no items past the requested offset'
+);
+
+-- Declining requires a bounded reason, stores it and exposes it in history.
+select ok(
+  pg_temp.error_of($$select public.review_tutor_leave(
+      'dddddddd-0000-4000-8000-000000000001',
+      'declined'
+    )$$) like '22023:%Add a reason%',
+  'declining leave requires a reason'
+);
+select ok(
+  pg_temp.error_of($$select public.review_tutor_leave(
+      'dddddddd-0000-4000-8000-000000000001',
+      'declined',
+      repeat('x', 501)
+    )$$) like '22023:%500 characters%',
+  'decline reasons are limited to 500 characters'
+);
+select ok(
+  pg_temp.error_of($$select public.review_tutor_leave(
+      'dddddddd-0000-4000-8000-000000000001',
+      'maybe'
+    )$$) like '22023:%approved or declined%',
+  'leave review rejects an unknown decision'
+);
+select is(
+  pg_temp.error_of($$select public.review_tutor_leave(
+      'dddddddd-0000-4000-8000-000000000001',
+      'declined',
+      '  Too few tutors available.  '
+    )$$),
+  'NO_ERROR',
+  'coordinator can decline leave with a reason'
+);
+select ok(
+  exists (
+    select 1
+    from jsonb_array_elements(
+      public.list_leave_requests(p_tab => 'history', p_status => 'declined') -> 'items'
+    ) as item
+    where item ->> 'id' = 'dddddddd-0000-4000-8000-000000000001'
+      and item ->> 'decision_note' = 'Too few tutors available.'
+  ),
+  'declined leave appears in filtered history with its trimmed reason'
+);
+
 -- Coordinator cannot see audit log or manage settings.
 select ok(
   pg_temp.error_of($$select public.list_audit_events(50, 0)$$) like '42501:%',
@@ -1272,11 +1445,149 @@ select ok(
   jsonb_array_length(public.list_audit_events(50, 0) -> 'events') >= 1,
   'admin audit events array is populated'
 );
+select is(
+  (public.list_audit_events(p_limit => 500) ->> 'limit')::int,
+  100,
+  'audit list clamps oversized pages'
+);
+select is(
+  jsonb_array_length(public.list_audit_events(p_offset => 10000) -> 'events'),
+  0,
+  'audit offset past the end returns no events'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_audit_events(
+        p_from => now(),
+        p_to => now() - interval '1 hour'
+      )$$
+  ) like '22023:%',
+  'audit list rejects a reversed date window'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_audit_events(p_query => repeat('x', 121))$$
+  ) like '22023:%',
+  'audit search rejects queries over 120 characters'
+);
+select ok(
+  (public.list_cover_queue(p_limit => 500) ->> 'limit')::int = 100
+    and jsonb_array_length(public.list_cover_queue(p_limit => 1) -> 'items') = 1
+    and jsonb_array_length(public.list_cover_queue(p_offset => 1000) -> 'items') = 0,
+  'cover queue clamps limits and returns an empty page past the end'
+);
 
 -- People and roles.
 select ok(
   (select public.admin_list_people() -> 'people') @> '[{"email":"rls-test-admin@example.test"}]'::jsonb,
   'admin can list people with roles'
+);
+select is(
+  (public.admin_list_people(p_scope => 'all', p_limit => 100) ->> 'total')::int,
+  jsonb_array_length(
+    public.admin_list_people(p_scope => 'all', p_limit => 100) -> 'people'
+  ),
+  'people directory total matches all profiles when they fit in one page'
+);
+select is(
+  (public.admin_list_people(p_scope => 'staff', p_limit => 100) ->> 'total')::int,
+  (
+    select count(*)::int
+    from jsonb_array_elements(
+      public.admin_list_people(p_scope => 'all', p_limit => 100) -> 'people'
+    ) as person
+    where person -> 'roles' ?| array['tutor', 'coordinator', 'admin']
+  ),
+  'staff scope counts every account holding a staff role'
+);
+select is(
+  (public.admin_list_people(p_scope => 'students', p_limit => 100) ->> 'total')::int,
+  (
+    select count(*)::int
+    from jsonb_array_elements(
+      public.admin_list_people(p_scope => 'all', p_limit => 100) -> 'people'
+    ) as person
+    where person -> 'roles' ? 'student'
+  ),
+  'student scope counts every account holding the student role'
+);
+select is(
+  jsonb_array_length(public.admin_list_people(p_limit => 1) -> 'people'),
+  1,
+  'people directory returns only the requested page'
+);
+select is(
+  public.admin_list_people(p_limit => 1) -> 'people' -> 0 ->> 'email',
+  (
+    select person ->> 'email'
+    from jsonb_array_elements(
+      public.admin_list_people(p_scope => 'all', p_limit => 100) -> 'people'
+    ) as person
+    order by pg_catalog.lower(person ->> 'email'), person ->> 'id'
+    limit 1
+  ),
+  'people directory sorts by email and starts with the first address'
+);
+select is(
+  jsonb_array_length(public.admin_list_people(p_limit => 500) -> 'people'),
+  (public.admin_list_people(p_limit => 500) ->> 'total')::int,
+  'people directory oversized limit returns every matching row once'
+);
+select is(
+  (public.admin_list_people(p_limit => 500) ->> 'limit')::int,
+  100,
+  'people directory clamps oversized pages to 100'
+);
+select is(
+  jsonb_array_length(public.admin_list_people(p_offset => 50) -> 'people'),
+  0,
+  'people offset past the end returns no rows'
+);
+select ok(
+  (public.admin_list_people(p_offset => 50) ->> 'total')::int
+    = (public.admin_list_people() ->> 'total')::int
+    and jsonb_array_length(public.admin_list_people(p_limit => 2) -> 'people') = 2,
+  'people total stays accurate beyond the page while pages stay bounded'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.admin_list_people(p_scope => 'bogus')$$
+  ) like '22023:%',
+  'people directory rejects an invalid scope'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.admin_list_people(p_query => repeat('x', 121))$$
+  ) like '22023:%',
+  'people search rejects queries over 120 characters'
+);
+select is(
+  (
+    select count(*)::int
+    from jsonb_array_elements(public.admin_list_people() -> 'people') as person
+    where (person ->> 'is_last_admin')::boolean
+  ),
+  1,
+  'exactly one person is flagged as the last admin'
+);
+select is(
+  public.admin_get_person('aaaaaaaa-0000-4000-8000-000000000006') ->> 'is_last_admin',
+  'true',
+  'admin detail marks the sole admin as the last admin'
+);
+select ok(
+  (
+    public.admin_get_person('aaaaaaaa-0000-4000-8000-000000000003')
+      ->> 'future_sessions_count'
+  )::int >= 1,
+  'admin detail reports future scheduled sessions for a tutor'
+);
+select is(
+  pg_temp.error_of(
+    $$select public.admin_get_person('aaaaaaaa-0000-4000-8000-000000000099')$$
+  ),
+  'P0002:User not found.',
+  'admin detail returns not found for an unknown person'
 );
 select lives_ok(
   $$select public.admin_set_display_name(
@@ -1336,8 +1647,9 @@ select ok(
 );
 select ok(
   exists (
-    select 1 from public.get_cover_queue()
-    where consultation_id = 'bbbbbbbb-0000-4000-8000-000000000001'
+    select 1
+    from jsonb_array_elements(public.list_cover_queue() -> 'items') as item
+    where item ->> 'consultation_id' = 'bbbbbbbb-0000-4000-8000-000000000001'
   ),
   'flagged sessions appear in the operational cover queue'
 );
@@ -1375,11 +1687,103 @@ select ok(
   'settings update is audited'
 );
 
--- Status counts include no_show.
+-- Status counts and collection edge cases include no_show.
 select is(
-  (select no_show::int from public.consultation_status_counts()),
+  (select (public.list_admin_consultations() -> 'counts' ->> 'no_show')::int),
   1,
-  'admin status counts include the no_show outcome'
+  'admin consultation counts include the no_show outcome'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_admin_consultations(p_status => 'bogus')$$
+  ) like '22023:%',
+  'admin register rejects an invalid status filter'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_admin_consultations(p_sort => 'sideways')$$
+  ) like '22023:%',
+  'admin register rejects an invalid sort order'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_admin_consultations(
+        p_from => now(),
+        p_to => now() - interval '1 hour'
+      )$$
+  ) like '22023:%',
+  'admin register rejects a reversed date window'
+);
+select ok(
+  pg_temp.error_of(
+    $$select public.list_admin_consultations(p_query => repeat('x', 121))$$
+  ) like '22023:%',
+  'admin register search rejects queries over 120 characters'
+);
+select is(
+  (public.list_admin_consultations(p_limit => 500) ->> 'limit')::int,
+  100,
+  'admin register clamps oversized pages'
+);
+select is(
+  jsonb_array_length(public.list_admin_consultations(p_limit => 2) -> 'items'),
+  2,
+  'admin register bounds the returned page'
+);
+select ok(
+  jsonb_array_length(public.list_admin_consultations(p_offset => 100) -> 'items') = 0
+    and (public.list_admin_consultations(p_offset => 100) ->> 'total')::int >= 10,
+  'admin register offset past the end keeps the total and returns no rows'
+);
+select ok(
+  (
+    public.list_admin_consultations(p_sort => 'desc', p_limit => 2)
+      -> 'items' -> 0 ->> 'scheduled_at'
+  )::timestamptz >= (
+    public.list_admin_consultations(p_sort => 'desc', p_limit => 2)
+      -> 'items' -> 1 ->> 'scheduled_at'
+  )::timestamptz,
+  'admin register sorts latest first when requested'
+);
+select is(
+  public.list_admin_consultations(
+    p_query => 'Tutor A completed fixture'
+  ) -> 'items' -> 0 ->> 'reason',
+  'Tutor A completed fixture',
+  'admin register search matches consultation briefs'
+);
+select is(
+  jsonb_array_length(
+    public.list_admin_consultations(p_query => 'no-such-brief-phrase') -> 'items'
+  ),
+  0,
+  'admin register search returns an empty page when nothing matches'
+);
+select is(
+  pg_temp.error_of(
+    $$select public.get_admin_consultation('aaaaaaaa-0000-4000-8000-000000000099')$$
+  ),
+  'P0002:Consultation not found.',
+  'admin consultation detail returns not found for an unknown id'
+);
+select ok(
+  not exists (
+    select 1
+    from jsonb_array_elements(
+      public.list_audit_events(p_action => 'settings.updated', p_limit => 100) -> 'events'
+    ) as event
+    where event ->> 'action' <> 'settings.updated'
+  )
+    and jsonb_array_length(
+      public.list_audit_events(p_action => 'settings.updated') -> 'events'
+    ) >= 1,
+  'audit action filter returns only matching events'
+);
+select ok(
+  (
+    public.list_audit_events() -> 'actions'
+  ) ? 'settings.updated',
+  'audit response exposes action facets for filters'
 );
 
 -- Notifications are own-row only and mark-read is scoped to the caller.
@@ -1428,6 +1832,72 @@ select ok(
       values ('aaaaaaaa-0000-4000-8000-000000000004', 'x', 'x', 'x')$$
   ) like '42501:%',
   'clients cannot insert notifications directly'
+);
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Impact preview overflow: counts cover every session, list is capped
+-- ---------------------------------------------------------------------------
+
+reset role;
+select set_config('request.jwt.claim.sub', '', true),
+       set_config('request.jwt.claims', '{}', true);
+
+insert into public.consultations (
+  student_id,
+  assigned_tutor_id,
+  first_name,
+  last_name,
+  reason,
+  scheduled_at,
+  status
+)
+select
+  'aaaaaaaa-0000-4000-8000-000000000002',
+  'aaaaaaaa-0000-4000-8000-000000000004',
+  'Overflow',
+  'Student',
+  'Impact overflow fixture ' || n,
+  now() + interval '30 days' + (n * interval '2 hours'),
+  'scheduled'
+from generate_series(1, 105) as n;
+
+set local role authenticated;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-000000000005');
+
+select is(
+  (
+    public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000004',
+      now() + interval '30 days' - interval '1 hour',
+      now() + interval '30 days' + interval '212 hours'
+    ) ->> 'session_count'
+  )::int,
+  105,
+  'impact preview counts every overlapping session beyond the list cap'
+);
+select is(
+  jsonb_array_length(
+    public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000004',
+      now() + interval '30 days' - interval '1 hour',
+      now() + interval '30 days' + interval '212 hours'
+    ) -> 'sessions'
+  ),
+  100,
+  'impact preview returns at most 100 sessions'
+);
+select is(
+  (
+    public.get_leave_impact(
+      'aaaaaaaa-0000-4000-8000-000000000004',
+      now() + interval '30 days' - interval '1 hour',
+      now() + interval '30 days' + interval '212 hours'
+    ) ->> 'affected_count'
+  )::int,
+  105,
+  'impact preview counts all sessions needing new cover beyond the list cap'
 );
 
 reset role;

@@ -13,19 +13,16 @@ import {
   cancelLeaveRequest,
   requestLeaveRequest,
 } from "@/lib/operations/client";
+import {
+  LEAVE_STATUS_LABELS,
+  LEAVE_STATUS_STYLES,
+} from "@/lib/operations/labels";
 import type { MyTimeOffRow } from "@/lib/operations/types";
 import {
   addCalendarDays,
   dateAndTimeToInstant,
 } from "@/lib/scheduling/calendar";
 import type { SchedulingPolicy } from "@/lib/scheduling/policy";
-
-const STATUS_STYLES: Record<string, string> = {
-  requested: "bg-amber-50 text-amber-800 ring-amber-200",
-  approved: "bg-brand-sky-soft text-brand-navy ring-brand-blue/20",
-  declined: "bg-brand-sand text-status-cancelled ring-status-cancelled-ring/40",
-  cancelled: "bg-brand-sand text-brand-muted ring-brand-line",
-};
 
 export function TutorLeaveManager({
   policy,
@@ -198,9 +195,9 @@ export function TutorLeaveManager({
                       <LocalDateTime iso={leave.ends_at} timeZone={policy.timeZone} />
                     </p>
                     <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold capitalize ring-1 ring-inset ${STATUS_STYLES[leave.status] ?? "bg-brand-sand text-brand-muted ring-brand-line"}`}
+                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${LEAVE_STATUS_STYLES[leave.status] ?? "bg-brand-sand text-brand-muted ring-brand-line"}`}
                     >
-                      {leave.status}
+                      {LEAVE_STATUS_LABELS[leave.status] ?? leave.status}
                     </span>
                   </div>
                   <p className="mt-2 text-xs font-semibold text-brand-muted capitalize">
@@ -209,6 +206,16 @@ export function TutorLeaveManager({
                   {leave.note ? (
                     <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-brand-muted">
                       {leave.note}
+                    </p>
+                  ) : null}
+                  {leave.decision_note ? (
+                    <p className="mt-2 rounded-xl bg-brand-cream/55 px-3 py-2 text-xs leading-relaxed text-brand-muted">
+                      <span className="font-bold text-brand-navy">
+                        {leave.status === "declined"
+                          ? "Reason from reviewer:"
+                          : "Reviewer note:"}
+                      </span>{" "}
+                      <span className="whitespace-pre-wrap">{leave.decision_note}</span>
                     </p>
                   ) : null}
                   {cancellable ? (
@@ -226,6 +233,12 @@ export function TutorLeaveManager({
                 </article>
               );
             })}
+            {leaves.length >= 50 ? (
+              <p className="text-xs leading-relaxed text-brand-muted">
+                Showing your 50 most relevant requests. Earlier history is
+                available to operations.
+              </p>
+            ) : null}
           </div>
         )}
       </section>

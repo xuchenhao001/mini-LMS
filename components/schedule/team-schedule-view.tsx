@@ -23,6 +23,12 @@ import {
   reassignConsultationRequest,
   tutorConsultationActionRequest,
 } from "@/lib/operations/client";
+import {
+  TEAM_SCHEDULE_STATUS_FILTERS,
+  TEAM_SCHEDULE_STATUS_LABELS,
+  type TeamScheduleStatusFilter,
+} from "@/lib/operations/labels";
+import { filterTeamScheduleConsultations } from "@/lib/operations/team-schedule";
 import type {
   ScheduleConsultation,
   ScheduleTimeOff,
@@ -41,6 +47,7 @@ export function TeamScheduleView({
   timeOff,
   tutors,
   tutorFilter,
+  statusFilter = "all",
   canReassign = true,
   canRecordOutcome = false,
 }: {
@@ -54,6 +61,7 @@ export function TeamScheduleView({
   timeOff: ScheduleTimeOff[];
   tutors: TutorSummary[];
   tutorFilter?: string;
+  statusFilter?: TeamScheduleStatusFilter;
   canReassign?: boolean;
   canRecordOutcome?: boolean;
 }) {
@@ -61,19 +69,28 @@ export function TeamScheduleView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tutorId, setTutorId] = useState("");
   const [reason, setReason] = useState("");
+  const [confirmOutcome, setConfirmOutcome] = useState<
+    "completed" | "no_show" | "cancelled" | null
+  >(null);
   const [pending, setPending] = useState<"reassign" | "outcome" | null>(null);
 
   const selected = consultations.find((row) => row.id === selectedId) ?? null;
+  const filteredConsultations = filterTeamScheduleConsultations(
+    consultations,
+    statusFilter,
+  );
 
   function openSession(consultation: ScheduleConsultation) {
     setSelectedId(consultation.id);
     setTutorId("");
     setReason("");
+    setConfirmOutcome(null);
   }
 
   function closeDialog() {
     if (pending) return;
     setSelectedId(null);
+    setConfirmOutcome(null);
   }
 
   async function submitReassign() {
@@ -111,7 +128,14 @@ export function TeamScheduleView({
       if (result.code === "unauthenticated") router.push("/login");
       return;
     }
-    toast.success("Outcome recorded.");
+    toast.success(
+      status === "completed"
+        ? "Consultation marked completed."
+        : status === "no_show"
+          ? "No-show recorded."
+          : "Consultation cancelled.",
+    );
+    setConfirmOutcome(null);
     setSelectedId(null);
     router.refresh();
   }
@@ -132,7 +156,7 @@ export function TeamScheduleView({
               id="team-tutor-filter"
               name="tutor"
               defaultValue={tutorFilter ?? ""}
-              className="mt-1 h-10 max-w-full rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy"
+              className="mt-1 h-11 max-w-full rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy sm:h-10"
             >
               <option value="">All tutors (including unassigned)</option>
               {tutors.map((tutor) => (
@@ -143,12 +167,33 @@ export function TeamScheduleView({
               ))}
             </select>
           </div>
-          <Button type="submit" size="sm" variant="outline" className="h-10 border-brand-navy/15 bg-white">
-            Apply filter
+          <div>
+            <Label htmlFor="team-status-filter" className="text-xs font-bold text-brand-navy">
+              Status
+            </Label>
+            <select
+              id="team-status-filter"
+              name="status"
+              defaultValue={statusFilter}
+              className="mt-1 h-11 max-w-full rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy sm:h-10"
+            >
+              {TEAM_SCHEDULE_STATUS_FILTERS.map((value) => (
+                <option key={value} value={value}>
+                  {TEAM_SCHEDULE_STATUS_LABELS[value]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button type="submit" size="sm" variant="outline" className="h-11 border-brand-navy/15 bg-white sm:h-10">
+            Apply filters
           </Button>
         </form>
         <p className="text-xs font-semibold text-brand-muted">
-          {consultations.length} {consultations.length === 1 ? "consultation" : "consultations"} in view
+          {filteredConsultations.length}{" "}
+          {filteredConsultations.length === 1 ? "consultation" : "consultations"} in view
+          {statusFilter !== "all"
+            ? ` · ${TEAM_SCHEDULE_STATUS_LABELS[statusFilter]}`
+            : ""}
         </p>
       </div>
 
@@ -159,9 +204,12 @@ export function TeamScheduleView({
         range={range}
         basePath={basePath}
         timeZone={timeZone}
-        consultations={consultations}
+        consultations={filteredConsultations}
         timeOff={timeOff}
-        query={{ tutor: tutorFilter }}
+        query={{
+          tutor: tutorFilter,
+          status: statusFilter === "all" ? undefined : statusFilter,
+        }}
         onSelectConsultation={openSession}
       />
 
@@ -270,31 +318,87 @@ export function TeamScheduleView({
               ) : null}
 
               {selected.status === "scheduled" && canRecordOutcome ? (
-                <div className="space-y-2 rounded-2xl border border-brand-line/80 p-4">
-                  <h3 className="text-sm font-bold text-brand-navy">
-                    Record outcome as administrator
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {(
-                      [
-                        ["completed", "Mark completed"],
-                        ["no_show", "No show"],
-                        ["cancelled", "Cancel session"],
-                      ] as const
-                    ).map(([status, label]) => (
-                      <Button
-                        key={status}
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={pending !== null}
-                        className="border-brand-navy/15 bg-white"
-                        onClick={() => void submitOutcome(status)}
-                      >
-                        {label}
-                      </Button>
-                    ))}
+                <div className="space-y-3 rounded-2xl border border-brand-line/80 p-4">
+                  <div>
+                    <h3 className="text-sm font-bold text-brand-navy">
+                      Record outcome as administrator
+                    </h3>
+                    <p className="mt-0.5 text-xs leading-relaxed text-brand-muted">
+                      Outcomes close the consultation and cannot be changed
+                      afterwards. The student and tutor are notified.
+                    </p>
                   </div>
+                  {confirmOutcome ? (
+                    <div className="space-y-3 rounded-2xl border border-brand-line/80 bg-brand-cream/60 p-3.5">
+                      <p className="text-sm leading-relaxed font-semibold text-brand-navy">
+                        {confirmOutcome === "completed"
+                          ? `Mark ${selected.student_name}'s consultation as completed?`
+                          : confirmOutcome === "no_show"
+                            ? `Record ${selected.student_name} as a no-show?`
+                            : `Cancel ${selected.student_name}'s consultation?`}
+                      </p>
+                      <p className="text-xs leading-relaxed text-brand-muted">
+                        {confirmOutcome === "cancelled"
+                          ? "Cancellation is terminal. Any open cover request for this session is withdrawn and the student is notified."
+                          : confirmOutcome === "no_show"
+                            ? "The session is closed as a no-show, kept for history and cannot be reopened."
+                            : "The session is closed as completed and the student is invited to give feedback."}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={
+                            confirmOutcome === "cancelled"
+                              ? "destructive"
+                              : "default"
+                          }
+                          disabled={pending !== null}
+                          onClick={() => void submitOutcome(confirmOutcome)}
+                        >
+                          {pending === "outcome"
+                            ? "Saving…"
+                            : confirmOutcome === "completed"
+                              ? "Confirm completed"
+                              : confirmOutcome === "no_show"
+                                ? "Confirm no-show"
+                                : "Confirm cancellation"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending !== null}
+                          onClick={() => setConfirmOutcome(null)}
+                          className="border-brand-navy/15 bg-white"
+                        >
+                          Back
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {(
+                        [
+                          ["completed", "Mark completed"],
+                          ["no_show", "No show"],
+                          ["cancelled", "Cancel session"],
+                        ] as const
+                      ).map(([status, label]) => (
+                        <Button
+                          key={status}
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending !== null}
+                          className="border-brand-navy/15 bg-white"
+                          onClick={() => setConfirmOutcome(status)}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : null}
 
